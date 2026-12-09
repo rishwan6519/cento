@@ -132,6 +132,18 @@ export async function GET(req: NextRequest) {
 
     const url = new URL(req.url);
     const userId = url.searchParams.get('userId');
+    const playlistId = url.searchParams.get('playlistId');
+
+    if (playlistId) {
+      const connections = await DevicePlaylist.find({
+        $or: [
+          { playlistIds: playlistId },
+          { announcementPlaylistIds: playlistId }
+        ]
+      }).select('deviceId');
+      const devIds = connections.map(c => c.deviceId?.toString()).filter(Boolean);
+      return NextResponse.json({ success: true, deviceIds: devIds });
+    }
 
     const query: any = {
       'playlistIds.0': { $exists: true }

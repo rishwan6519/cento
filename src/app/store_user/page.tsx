@@ -510,7 +510,7 @@ const StoreDashboard: React.FC<DashboardViewProps> = ({ userName, devices, onNav
                           <line x1="12" y1="20" x2="12.01" y2="20"></line>
                         </svg>
                       )}
-                      <span>{device.status || 'inactive'}</span>
+                      <span style={{ textTransform: 'capitalize', fontWeight: 700 }}>{isOnline ? 'Online' : 'Offline'}</span>
                     </div>
                   </div>
                 );
@@ -604,14 +604,24 @@ export default function StoreUserPage() {
         const res = await fetch(`/api/assign-device?userId=${uid}`);
         const data = await res.json();
         if (data?.success && Array.isArray(data.data)) {
-          const mapped: OfflineDevice[] = data.data.map((a: any) => ({
-            id: a._id || a.deviceId?._id || String(Math.random()),
-            name: a.deviceId?.name || "Unknown Device",
-            type: a.deviceId?.typeId?.name || "Device",
-            sn: a.deviceId?.serialNumber || "N/A",
-            lastSync: a.updatedAt ? new Date(a.updatedAt).toLocaleDateString() : "N/A",
-            status: a.deviceId?.status || "inactive",
-          }));
+          const mapped: OfflineDevice[] = data.data.map((a: any) => {
+            const dev = a.deviceId || {};
+            const lastConn = dev.lastConnection ? new Date(dev.lastConnection).getTime() : 0;
+            const isOnline = dev.isOnline !== undefined
+              ? Boolean(dev.isOnline)
+              : (lastConn > 0 && (Date.now() - lastConn <= 120000));
+            const status = isOnline ? "online" : "offline";
+            return {
+              id: a._id || dev._id || String(Math.random()),
+              name: dev.name || a.name || "Unknown Device",
+              type: dev.typeId?.name || dev.type || "Device",
+              sn: dev.serialNumber || a.sn || "N/A",
+              lastSync: dev.lastConnection
+                ? new Date(dev.lastConnection).toLocaleString("en-AU", { dateStyle: "short", timeStyle: "short" })
+                : (a.updatedAt ? new Date(a.updatedAt).toLocaleDateString() : "N/A"),
+              status: status,
+            };
+          });
           setDevices(mapped);
         } else {
           setDevices([]);
@@ -669,7 +679,8 @@ export default function StoreUserPage() {
             onNavigate={handleNavigate}
             onEditPlaylist={(playlist, isMedia) => {
               handleNavigate(isMedia ? "createMediaPlaylist" : "createAnnouncement");
-              setTimeout(() => setEditingPlaylist(playlist), 0);
+              const enriched = { ...playlist, _id: playlist._id || playlist.id, id: playlist.id || playlist._id, deviceIds: playlist.deviceIds || [] };
+              setTimeout(() => setEditingPlaylist(enriched), 0);
             }}
           />
         );
@@ -687,7 +698,8 @@ export default function StoreUserPage() {
                 handleNavigate("createMediaPlaylist");
               }
               // Set editingPlaylist AFTER handleNavigate clears it
-              setTimeout(() => setEditingPlaylist(p), 0);
+              const enriched = { ...p, _id: p._id || p.id, id: p.id || p._id, deviceIds: p.deviceIds || [] };
+              setTimeout(() => setEditingPlaylist(enriched), 0);
             }}
           />
         );

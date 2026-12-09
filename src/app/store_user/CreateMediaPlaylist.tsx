@@ -87,7 +87,24 @@ export default function CreateMediaPlaylist({ onNavigate, editingPlaylist }: Pro
       );
       setSelectedDays(normalizedDays);
       setVolume(editingPlaylist.globalMaxVolume || 30);
-      setSelectedDeviceIds(editingPlaylist.deviceIds || []);
+      const initialDevIds = [
+        ...(Array.isArray(editingPlaylist.deviceIds) ? editingPlaylist.deviceIds : []),
+        ...(editingPlaylist.selectedDeviceId ? [editingPlaylist.selectedDeviceId] : []),
+        ...(editingPlaylist.deviceId ? [editingPlaylist.deviceId] : [])
+      ].map((d: any) => (d?._id || d?.id || d)?.toString()).filter(Boolean);
+      setSelectedDeviceIds(initialDevIds);
+
+      const pId = editingPlaylist._id || editingPlaylist.id;
+      if (pId) {
+        fetch(`/api/device-playlists?playlistId=${pId}`)
+          .then(r => r.json())
+          .then(data => {
+            if (data.success && Array.isArray(data.deviceIds) && data.deviceIds.length > 0) {
+              setSelectedDeviceIds(prev => Array.from(new Set([...prev, ...data.deviceIds])));
+            }
+          })
+          .catch(() => {});
+      }
 
       if (editingPlaylist.files && editingPlaylist.files.length > 0) {
         setSelectionMode("existing");
@@ -146,14 +163,23 @@ export default function CreateMediaPlaylist({ onNavigate, editingPlaylist }: Pro
     if (!userId) { setLoadingDevices(false); return; }
     fetch(`/api/assign-device?userId=${userId}`).then(r => r.json()).then(d => {
       const a = d.data || [];
-      const individualDevices = a.map((x: any) => ({
-        _id: x.deviceId?._id || x._id,
-        name: x.deviceId?.name || x.name || "Unknown Device",
-        sn: x.deviceId?.serialNumber || x.serialNumber || x.sn || "N/A",
-        type: x.deviceId?.typeId?.name || x.type || "Device",
-        status: x.deviceId?.status || x.status || "inactive",
-        address: x.userId?.storeLocation || x.address || "N/A"
-      }));
+      const individualDevices = a.map((x: any) => {
+        const dev = x.deviceId || {};
+        const devId = dev._id || x._id;
+        const lastConn = dev.lastConnection ? new Date(dev.lastConnection).getTime() : 0;
+        const isOnline = dev.isOnline !== undefined ? Boolean(dev.isOnline) : (lastConn > 0 && (Date.now() - lastConn <= 120000));
+        return {
+          _id: devId,
+          deviceId: dev._id,
+          assignmentId: x._id,
+          name: dev.name || x.name || "Unknown Device",
+          sn: dev.serialNumber || x.serialNumber || x.sn || "N/A",
+          type: dev.typeId?.name || x.type || "Device",
+          status: isOnline ? "online" : "offline",
+          isOnline: isOnline,
+          address: x.userId?.storeLocation || x.address || "N/A"
+        };
+      });
       setDevices(individualDevices);
     }).catch(() => setDevices([])).finally(() => setLoadingDevices(false));
   }, [userId]);
@@ -801,17 +827,17 @@ export default function CreateMediaPlaylist({ onNavigate, editingPlaylist }: Pro
               : devices.length === 0 ? <div style={{ padding: 32, textAlign: 'center', color: '#A4B6B9', border: '1px dashed #D6E6E9', borderRadius: 12, background: '#F8FAFB' }}>No devices connected to this store yet.</div>
                 : <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 14 }}>
                   {devices.map(s => {
-                    const isSel = selectedDeviceIds.includes(s._id);
-                    const isOnline = ["online", "active"].includes((s.status || "").toLowerCase());
+                    const isSel = selectedDeviceIds.some(id => String(id) === String(s._id) || String(id) === String(s.deviceId) || String(id) === String(s.assignmentId));
+                    const isOnline = (s.status || "").toLowerCase() === "online" || s.isOnline === true;
                     return (<div key={s._id} onClick={() => toggleDevice(s._id)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: 16, border: `2px solid ${isSel ? '#F05A28' : '#EAEFEF'}`, borderRadius: 14, cursor: 'pointer', background: isSel ? '#FFF8F5' : '#fff', position: 'relative' }}>
                       <div style={{ width: 36, height: 36, borderRadius: 8, background: '#EAF6F8', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#F05A28' }}><FaDesktop size={14} /></div>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <p style={{ fontWeight: 700, fontSize: '.82rem', color: '#162B30' }}>{s.name} <span style={{ color: isOnline ? '#16A34A' : '#DC2626', fontSize: 10 }}>●</span></p>
+                        <p style={{ fontWeight: 700, fontSize: ".82rem", color: "#162B30" }}>{s.name} <span style={{ color: isOnline ? "#16A34A" : "#EF4444", fontSize: 10 }}>●</span></p>
                         <p style={{ fontSize: '.72rem', color: '#0E7490', fontWeight: 700, marginTop: 2 }}>SN: {s.sn || "N/A"}</p>
                         {s.address && s.address !== "N/A" && (
                           <p style={{ fontSize: '.7rem', color: '#A4B6B9', marginTop: 1 }}>{s.address}</p>
                         )}
-                        <p style={{ fontSize: '.7rem', fontWeight: 700, color: isOnline ? '#16A34A' : '#DC2626', marginTop: 3, textTransform: 'capitalize' }}>{s.status || "Inactive"}</p>
+                        <p style={{ fontSize: ".7rem", fontWeight: 700, color: isOnline ? "#16A34A" : "#EF4444", marginTop: 3, textTransform: "capitalize" }}>{isOnline ? "Online" : "Offline"}</p>
                         {isSel && editingPlaylist && (
                           <button
                             onClick={(e) => handleDisconnectDevice(e, s._id)}

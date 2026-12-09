@@ -2,6 +2,7 @@ import Device from "@/models/Device";
 import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import mongoose from "mongoose";
+import { touchDeviceConnection, isDeviceOnline } from "@/lib/deviceHeartbeat";
 
 export async function GET(req: NextRequest) {
     try {
@@ -9,7 +10,11 @@ export async function GET(req: NextRequest) {
 
         const { searchParams } = new URL(req.url);
         const serialNumber = searchParams.get("serialNumber");
-        console.log("Serial Number:", serialNumber);
+        const isPing = searchParams.get("ping") === "true";
+        if (isPing && serialNumber) {
+            await touchDeviceConnection(serialNumber);
+        }
+
         if (!serialNumber) {
             return NextResponse.json(
                 { success: false, message: "Missing serialNumber" },
@@ -23,21 +28,16 @@ export async function GET(req: NextRequest) {
                 { status: 404 }
             );
         }
-        console.log("Device found:", device);
 
         const now = new Date();
         const lastConnection = device.lastConnection;
-        let status = "offline";
-        if (lastConnection) {
-            const diffMs = now.getTime() - new Date(lastConnection).getTime();
-            if (diffMs < 60 * 1000) {
-                status = "online";
-            }
-        }
+        const online = isDeviceOnline(lastConnection);
+        const status = online ? "online" : "offline";
 
         return NextResponse.json({
             success: true,
             status,
+            isOnline: online,
             lastConnection,
             device: {
                 name: device.name,
@@ -57,5 +57,20 @@ export async function GET(req: NextRequest) {
             },
             { status: 500 }
         );
+    }
+}
+
+export async function POST(req: NextRequest) {
+    try {
+        await connectToDatabase();
+        const body = await req.json().catch(() => ({}));
+        const serialNumber = body.serialNumber;
+        if (!serialNumber) {
+            return NextResponse.json({ success: false, message: "Missing serialNumber" }, { status: 400 });
+        }
+        await touchDeviceConnection(serialNumber);
+        return NextResponse.json({ success: true, message: "Heartbeat acknowledged", status: "online", isOnline: true });
+    } catch (error) {
+        return NextResponse.json({ success: false, message: "Server error" }, { status: 500 });
     }
 }

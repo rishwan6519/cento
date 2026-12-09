@@ -778,10 +778,26 @@ export async function GET(req: NextRequest) {
     const activeConnections = allConnections.filter(c => c.deviceId && activeDeviceIds.has(c.deviceId.toString()));
     const assignedIds = new Set(activeConnections.flatMap(c => c.playlistIds.map((id: any) => id.toString())));
     
-    const mappedPlaylists = allPlaylists.map(p => ({
-      ...p.toObject(),
-      isAssigned: assignedIds.has(p._id.toString())
-    }));
+    const mappedPlaylists = allPlaylists.map(p => {
+      const pIdStr = p._id.toString();
+      const connectedDevIds = allConnections
+        .filter(c => c.playlistIds && c.playlistIds.some((pid: any) => pid.toString() === pIdStr))
+        .map(c => c.deviceId.toString());
+
+      const docDeviceIds = Array.isArray(p.deviceIds)
+        ? p.deviceIds.map((id: any) => (id?._id || id)?.toString()).filter(Boolean)
+        : [];
+      if (p.selectedDeviceId) {
+        docDeviceIds.push(p.selectedDeviceId.toString());
+      }
+      const combinedDeviceIds = Array.from(new Set([...connectedDevIds, ...docDeviceIds]));
+
+      return {
+        ...p.toObject(),
+        isAssigned: assignedIds.has(pIdStr),
+        deviceIds: combinedDeviceIds
+      };
+    });
 
     return NextResponse.json(mappedPlaylists);
   } catch (error) {

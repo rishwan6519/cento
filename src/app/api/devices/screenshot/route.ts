@@ -97,6 +97,7 @@ export async function POST(req: NextRequest) {
     const device = await Device.findOne({ serialNumber });
     if (device) {
       device.latestScreenshotUrl = fileUrl;
+      device.lastConnection = new Date();
       await device.save();
     }
 

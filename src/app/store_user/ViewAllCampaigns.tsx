@@ -14,6 +14,7 @@ export default function ViewAllCampaigns({ onNavigate, onEdit }: Props) {
   const [filter, setFilter] = useState("all");
   const [dateFilter, setDateFilter] = useState("");
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
   const [previewFiles, setPreviewFiles] = useState<any[] | null>(null);
   const [previewIndex, setPreviewIndex] = useState(0);
   const [viewingPlaylist, setViewingPlaylist] = useState<any>(null);
@@ -58,6 +59,17 @@ export default function ViewAllCampaigns({ onNavigate, onEdit }: Props) {
       }
     }
 
+    // Status Filter
+    if (statusFilter === "active" || statusFilter === "expired") {
+      const today = new Date();
+      today.setHours(0,0,0,0);
+      const rawEnd = p.endDate || p.schedule?.endDate;
+      const end = rawEnd ? new Date(rawEnd) : null;
+      if (end) end.setHours(23,59,59,999);
+      const isExpired = end && end < today;
+      if (statusFilter === "active" && isExpired) return false;
+      if (statusFilter === "expired" && !isExpired) return false;
+    }
     if (search && !(p.name || "").toLowerCase().includes(search.toLowerCase())) return false;
     return true;
   });
@@ -123,6 +135,12 @@ export default function ViewAllCampaigns({ onNavigate, onEdit }: Props) {
             <option value="all">Campaign Type</option>
             <option value="media">Media Playlist</option>
             <option value="announcement">Announcement Playlist</option>
+          </select>
+          <select className="su-vc-filter-select" value={statusFilter} onChange={e => setStatusFilter(e.target.value)}>
+            <option value="all">All Status</option>
+            <option value="active">Active</option>
+            <option value="expired">Expired</option>
+            <option value="recent">Recently Created</option>
           </select>
           <div className="su-vc-date-filter">
             <span className="su-vc-date-label">End Date:</span>

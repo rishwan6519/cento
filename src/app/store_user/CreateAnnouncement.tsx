@@ -64,7 +64,24 @@ export default function CreateAnnouncement({ onNavigate, isInstant = false, edit
       setSelectedDays(normalizedDays);
       
       // Device IDs mapping (depends on how we fetch connections in ViewAllCampaigns)
-      setSelectedDeviceIds(editingPlaylist.deviceIds || []);
+      const initialDevIds = [
+        ...(Array.isArray(editingPlaylist.deviceIds) ? editingPlaylist.deviceIds : []),
+        ...(editingPlaylist.selectedDeviceId ? [editingPlaylist.selectedDeviceId] : []),
+        ...(editingPlaylist.deviceId ? [editingPlaylist.deviceId] : [])
+      ].map((d: any) => (d?._id || d?.id || d)?.toString()).filter(Boolean);
+      setSelectedDeviceIds(initialDevIds);
+
+      const pId = editingPlaylist._id || editingPlaylist.id;
+      if (pId) {
+        fetch(`/api/device-playlists?playlistId=${pId}`)
+          .then(r => r.json())
+          .then(data => {
+            if (data.success && Array.isArray(data.deviceIds) && data.deviceIds.length > 0) {
+              setSelectedDeviceIds(prev => Array.from(new Set([...prev, ...data.deviceIds])));
+            }
+          })
+          .catch(() => {});
+      }
 
       const items = editingPlaylist.announcements || [];
       if (items.length > 0) {
@@ -106,15 +123,22 @@ export default function CreateAnnouncement({ onNavigate, isInstant = false, edit
       .then(r => r.json())
       .then(d => {
         const assignments = d.data || [];
-        const individualDevices = assignments.map((a: any) => ({
-          _id: a.deviceId?._id || a._id,
-          name: a.deviceId?.name || "Unknown Device",
-          storeName: a.userId?.storeName || a.userId?.username || "Store",
-          address: a.userId?.storeLocation || "123 Main St, Sale, VIC 3850",
-          status: a.deviceId?.status || "inactive",
-          serialNumber: a.deviceId?.serialNumber || "N/A",
-          deviceIds: [a.deviceId?._id || a._id]
-        }));
+        const individualDevices = assignments.map((a: any) => {
+          const dev = a.deviceId || {};
+          const lastConn = dev.lastConnection ? new Date(dev.lastConnection).getTime() : 0;
+          const isOnline = dev.isOnline !== undefined ? Boolean(dev.isOnline) : (lastConn > 0 && (Date.now() - lastConn <= 120000));
+          return {
+            _id: dev._id || a._id,
+            deviceId: dev._id,
+            name: dev.name || "Unknown Device",
+            storeName: a.userId?.storeName || a.userId?.username || "Store",
+            address: a.userId?.storeLocation || "123 Main St, Sale, VIC 3850",
+            status: isOnline ? "online" : "offline",
+            isOnline: isOnline,
+            serialNumber: dev.serialNumber || a.serialNumber || "N/A",
+            deviceIds: [dev._id || a._id]
+          };
+        });
         setDevices(individualDevices);
       })
       .catch(() => setDevices([]))
@@ -565,17 +589,17 @@ export default function CreateAnnouncement({ onNavigate, isInstant = false, edit
         {loadingDevices ? <div className="su-ip-empty">Loading…</div> : (
           <div className="su-ip-stores-grid2">
             {devices.map(s => {
-              const isSelected = selectedDeviceIds.includes(s._id);
-              const isOnline = (s.status || "").toLowerCase() === "online";
+              const isSelected = selectedDeviceIds.some(id => String(id) === String(s._id) || String(id) === String(s.deviceId));
+              const isOnline = (s.status || "").toLowerCase() === "online" || s.isOnline === true;
               return (
                 <div key={s._id} className={`su-ip-store-card2 ${isSelected ? "su-ip-store-card2--sel" : ""}`} onClick={() => toggleStore(s._id)}>
                   <div className="su-ip-sicon"><FaStore size={16} /></div>
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <p className="su-ip-sname">{s.storeName} <span style={{ color: isOnline ? "#16A34A" : "#DC2626", fontSize: 10 }}>●</span></p>
+                    <p className="su-ip-sname">{s.storeName} <span style={{ color: isOnline ? "#16A34A" : "#EF4444", fontSize: 10 }}>●</span></p>
                     <p className="su-ip-sdev" style={{ fontSize: '0.75rem', color: '#64848D', marginBottom: 2 }}>{s.name} ({s.serialNumber})</p>
                     <p className="su-ip-saddr">{s.address}</p>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
-                      <p style={{ fontSize: "0.7rem", fontWeight: 700, color: isOnline ? "#16A34A" : "#DC2626", margin: 0 }}>{isOnline ? "Active" : "Offline"}</p>
+                      <p style={{ fontSize: "0.7rem", fontWeight: 700, color: isOnline ? "#16A34A" : "#EF4444", margin: 0 }}>{isOnline ? "Online" : "Offline"}</p>
                       {isSelected && editingPlaylist && <span style={{ background: '#dcfce7', color: '#16a34a', padding: '2px 6px', borderRadius: 4, fontSize: '0.65rem', fontWeight: 600 }}>Assigned</span>}
                     </div>
                     {isSelected && editingPlaylist && (

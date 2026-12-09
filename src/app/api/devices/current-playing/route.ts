@@ -3,6 +3,7 @@ import { connectToDatabase } from '@/lib/db';
 import { DeviceCurrentPlaying } from '@/models/DeviceCurrentPlaying';
 import mongoose from 'mongoose';
 import '@/models/MediaItems'; // Ensure it's registered
+import { touchDeviceConnection } from '@/lib/deviceHeartbeat';
 
 export const dynamic = 'force-dynamic';
 
@@ -15,6 +16,8 @@ export async function POST(req: NextRequest) {
     if (!serialNumber || path === undefined) {
       return NextResponse.json({ error: 'serialNumber and path are required' }, { status: 400 });
     }
+
+    await touchDeviceConnection(serialNumber);
 
     if (path === '') {
       await DeviceCurrentPlaying.findOneAndDelete({ serialNumber });

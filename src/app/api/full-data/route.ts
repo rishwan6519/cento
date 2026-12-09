@@ -10,6 +10,7 @@ import Announcement from '@/models/AnnouncementFiles';
 import MediaGroup from '@/models/MediaGroups';
 import MediaItem from '@/models/MediaItems';
 import crypto from 'crypto';
+import { touchDeviceConnection, isDeviceOnline } from '@/lib/deviceHeartbeat';
 
 export async function GET(req: NextRequest) {
   try {
@@ -22,6 +23,7 @@ export async function GET(req: NextRequest) {
 
     // 1️⃣ Find Device
     const device = await Device.findOne({ serialNumber });
+    await touchDeviceConnection(serialNumber);
     if (!device) {
       return NextResponse.json({ error: 'Device not found' }, { status: 404 });
     }
@@ -136,7 +138,11 @@ export async function GET(req: NextRequest) {
         };
 
         return {
-          id: p._id,
+          id: p._id.toString(),
+          _id: p._id.toString(),
+          deviceIds: [device._id.toString()],
+          createdAt: p.createdAt,
+          updatedAt: p.updatedAt,
           versionId: crypto.createHash('md5').update(JSON.stringify(payload)).digest('hex'),
           ...payload
         };
@@ -238,6 +244,10 @@ export async function GET(req: NextRequest) {
 
         return {
           id: ap._id.toString(),
+          _id: ap._id.toString(),
+          deviceIds: [device._id.toString()],
+          createdAt: ap.createdAt,
+          updatedAt: ap.updatedAt,
           versionId: crypto.createHash('md5').update(JSON.stringify(payload)).digest('hex'),
           ...payload
         };
@@ -282,6 +292,9 @@ export async function GET(req: NextRequest) {
         name: device.name,
         location: (device as any).location,
         latestScreenshotUrl: (device as any).latestScreenshotUrl,
+        lastConnection: device.lastConnection,
+        isOnline: isDeviceOnline(device.lastConnection),
+        status: isDeviceOnline(device.lastConnection) ? 'online' : 'offline',
       },
       dateTime: {
         australian: currentTime,

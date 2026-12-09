@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { connectToDatabase } from "@/lib/db";
 import PlaylistConfig from "@/models/PlaylistConfig";
 import DevicePlaylist from "@/models/ConectPlaylist";
+import { touchDeviceConnection } from "@/lib/deviceHeartbeat";
 
 import { writeFile, mkdir } from "fs/promises";
 import { existsSync } from "fs";
@@ -100,6 +101,7 @@ export async function GET(req: NextRequest) {
 
     const { searchParams } = new URL(req.url);
     const serialNumber = searchParams.get("serialNumber");
+    if (serialNumber) await touchDeviceConnection(serialNumber);
 
     const query = {
       ...(serialNumber && { serialNumber }),

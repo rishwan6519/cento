@@ -4,6 +4,7 @@ import AssignedDevice from '@/models/AssignDevice';
 import Device from '@/models/Device';
 import { DeviceType } from '@/models/DeviceTypes';
 import User from '@/models/User';
+import { isDeviceOnline } from '@/lib/deviceHeartbeat';
 
 export async function GET(request: Request) {
   try {
@@ -74,7 +75,15 @@ export async function GET(request: Request) {
 
     return NextResponse.json({
       success: true,
-      data: assignments
+      data: assignments.map(a => {
+        const obj = a.toObject();
+        if (obj.deviceId) {
+          const online = isDeviceOnline(obj.deviceId.lastConnection);
+          obj.deviceId.isOnline = online;
+          obj.deviceId.status = online ? 'online' : 'offline';
+        }
+        return obj;
+      })
     });
   } catch (error) {
     console.error('Error in get-assigned-devices:', error);
