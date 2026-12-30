@@ -30,6 +30,8 @@ export interface IAnnouncementPlaylist extends Document {
   announcements: AnnouncementItem[]; // This now implicitly includes maxVolume
   schedule: Schedule;
   status: 'active' | 'inactive' | 'scheduled';
+  createdAt?: Date;
+  updatedAt?: Date;
 }
 
 // 3. UPDATE THE MONGOOSE SCHEMA DEFINITION

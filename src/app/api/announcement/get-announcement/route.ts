@@ -41,7 +41,7 @@ export async function GET(req: NextRequest) {
 
     const responseBody = {
       id: playlist._id.toString(),
-      versionId: playlist.updatedAt.getTime().toString(),
+      versionId: playlist.updatedAt ? new Date(playlist.updatedAt).getTime().toString() : Date.now().toString(),
       frequency:
         typeof playlist.schedule?.frequency === 'number'
           ? playlist.schedule.frequency

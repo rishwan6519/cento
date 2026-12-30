@@ -249,7 +249,7 @@ export async function GET(req: NextRequest) {
 
       const playlistDetails = {
         playlistId: playlist._id.toString(),
-        versionId: playlist.updatedAt.getTime().toString(),
+        versionId: playlist.updatedAt ? new Date(playlist.updatedAt).getTime().toString() : Date.now().toString(),
       };
 
       if (schedule.scheduleType === 'timed') {

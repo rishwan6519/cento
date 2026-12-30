@@ -128,7 +128,7 @@ export async function POST(req: NextRequest) {
     // Create new playlist
     const isAnnouncement = ["announcement", "Instant Announcement", "offer", "alert", "info"].includes(resolvedType);
     
-    let playlist;
+    let playlist: any;
     if (isAnnouncement) {
       const resolvedPlaybackMode = playbackMode === 'background' ? 'background' : 'foreground';
       playlist = await AnnouncementPlaylist.create({

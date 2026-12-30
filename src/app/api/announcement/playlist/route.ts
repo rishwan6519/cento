@@ -84,7 +84,7 @@ export async function GET(req: NextRequest) {
 
     // Combine both sets
     const allPlaylists = [...ownPlaylists, ...connectedOtherPlaylists]
-      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+      .sort((a: any, b: any) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime());
 
     // Fetch active device IDs
     const onboardedDevices = await OnboardedDevice.find().select('deviceId');
