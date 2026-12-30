@@ -26,6 +26,7 @@ export interface IAnnouncementPlaylist extends Document {
   userId: mongoose.Types.ObjectId;
   name: string;
   type?: string;
+  playbackMode?: 'foreground' | 'background';
   announcements: AnnouncementItem[]; // This now implicitly includes maxVolume
   schedule: Schedule;
   status: 'active' | 'inactive' | 'scheduled';
@@ -60,10 +61,13 @@ const playlistSchema = new Schema<IAnnouncementPlaylist>({
   userId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   name: { type: String, required: true },
   type: { type: String, enum: ['announcement', 'offer', 'alert'], default: 'announcement' },
+  playbackMode: { type: String, enum: ['foreground', 'background'], default: 'foreground' },
   announcements: [announcementItemSchema], // This array now uses the updated schema
   schedule: scheduleSchema,
   status: { type: String, enum: ['active', 'inactive', 'scheduled'], default: 'active' }
 }, { timestamps: true });
 
-export default mongoose.models.AnnouncementPlaylist ||
-  mongoose.model<IAnnouncementPlaylist>('AnnouncementPlaylist', playlistSchema);
+if (mongoose.models.AnnouncementPlaylist) {
+  delete (mongoose.models as any).AnnouncementPlaylist;
+}
+export default mongoose.model<IAnnouncementPlaylist>('AnnouncementPlaylist', playlistSchema);

@@ -19,6 +19,7 @@ export default function CreateAnnouncement({ onNavigate, isInstant = false, edit
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
   const [frequencyInMinutes, setFrequencyInMinutes] = useState("");
+  const [playbackMode, setPlaybackMode] = useState<"foreground" | "background">("foreground");
   const [selectedDays, setSelectedDays] = useState<string[]>(["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]);
   const [volumeMin] = useState(30);
   const [volumeMax] = useState(80);
@@ -28,6 +29,20 @@ export default function CreateAnnouncement({ onNavigate, isInstant = false, edit
   const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const userId = typeof window !== "undefined" ? localStorage.getItem("userId") ?? "" : "";
+
+  // Load store announcement playback mode (default foreground) when creating a new announcement
+  useEffect(() => {
+    if (!userId || editingPlaylist) return;
+    fetch(`/api/user?userId=${userId}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+          const mode = data.data[0]?.announcementPlaybackMode;
+          setPlaybackMode(mode === "background" ? "background" : "foreground");
+        }
+      })
+      .catch(() => {});
+  }, [userId, editingPlaylist]);
 
   // Populate from editingPlaylist
   useEffect(() => {
@@ -48,6 +63,7 @@ export default function CreateAnnouncement({ onNavigate, isInstant = false, edit
       setStartTime(editingPlaylist.startTime || schedule.startTime || "");
       setEndTime(editingPlaylist.endTime || schedule.endTime || "");
       setFrequencyInMinutes(editingPlaylist.frequencyInMinutes || schedule.frequency || "");
+      setPlaybackMode(editingPlaylist.playbackMode === "background" ? "background" : "foreground");
       const dayNormalizeMap: Record<string, string> = {
         'sun': 'Sun', 'sunday': 'Sun',
         'mon': 'Mon', 'monday': 'Mon',
@@ -352,6 +368,7 @@ export default function CreateAnnouncement({ onNavigate, isInstant = false, edit
         userId,
         name: playlistName,
         type: announcementType || "announcement",
+        playbackMode,
         announcements: mediaUrls.map((url, index) => ({
           file: url,
           displayOrder: index + 1,
@@ -359,8 +376,8 @@ export default function CreateAnnouncement({ onNavigate, isInstant = false, edit
           maxVolume: volumeMax
         })),
         schedule: {
-          scheduleType: frequencyInMinutes ? 'hourly' : 'timed',
-          frequency: frequencyInMinutes ? Number(frequencyInMinutes) : undefined,
+          scheduleType: playbackMode === 'background' ? 'timed' : (frequencyInMinutes ? 'hourly' : 'timed'),
+          frequency: playbackMode === 'background' ? undefined : (frequencyInMinutes ? Number(frequencyInMinutes) : undefined),
           startDate: startDate || undefined,
           endDate: endDate || undefined,
           startTime: startTime || undefined,
@@ -551,11 +568,18 @@ export default function CreateAnnouncement({ onNavigate, isInstant = false, edit
                   <div className="su-ca-form-group"><label>End date</label><input type="date" value={endDate} onChange={e => setEndDate(e.target.value)} /></div>
                   <div className="su-ca-form-group"><label>Start time</label><input type="time" value={startTime} onChange={e => setStartTime(e.target.value)} /></div>
                   <div className="su-ca-form-group"><label>End time</label><input type="time" value={endTime} onChange={e => setEndTime(e.target.value)} /></div>
-                  <div className="su-ca-form-group"><label>Frequency (minutes)</label><input type="number" placeholder="e.g. 15" value={frequencyInMinutes} onChange={e => setFrequencyInMinutes(e.target.value)} min="1" /></div>
+                  {playbackMode === "foreground" && (
+                    <div className="su-ca-form-group"><label>Frequency (minutes)</label><input type="number" placeholder="e.g. 15" value={frequencyInMinutes} onChange={e => setFrequencyInMinutes(e.target.value)} min="1" /></div>
+                  )}
                 </>
               )}
 
             </div>
+            {!isInstant && (
+              <div style={{ marginTop: 14, padding: "10px 14px", borderRadius: 10, fontSize: "0.8rem", background: playbackMode === "background" ? "#EBF9FB" : "#FFF7F4", border: playbackMode === "background" ? "1px solid #B8EBF0" : "1px solid #FBD5C8", color: "#0E3B43" }}>
+                <strong>Playback Mode:</strong> {playbackMode === "background" ? "Background (uses After Songs Count & In-Between Count from Store Settings; plays after full songs finish)" : "Foreground (plays over music while lowering music volume)"}
+              </div>
+            )}
             {!isInstant && (
               <div className="su-ca-form-group su-ca-form-group--full" style={{ marginTop: 20 }}>
                 <label>Days of the week</label>

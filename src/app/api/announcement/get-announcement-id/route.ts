@@ -212,10 +212,11 @@ export async function GET(req: NextRequest) {
     const currentTime = timeFormatter.format(now);
     const todayWeekDay = weekDayFormatter.format(now).toLowerCase();
 
-    // Step 4: Fetch all relevant playlists
+    // Step 4: Fetch all relevant foreground playlists (exclude background-only playlists so both APIs coexist cleanly)
     const playlists = await AnnouncementPlaylist.find({
       _id: { $in: allAnnouncementPlaylistIds },
       status: 'active',
+      playbackMode: { $ne: 'background' },
     }).sort({ 'schedule.startTime': 1 });
 
     // Step 5: Determine active and scheduled playlists

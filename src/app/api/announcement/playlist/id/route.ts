@@ -38,13 +38,18 @@ export async function PUT(req: NextRequest) {
   }
 
   const body = await req.json();
-  const { name, type, announcements, schedule, status } = body;
+  const { name, type, playbackMode, announcements, schedule, status } = body;
 
   try {
     await connectToDatabase();
+    const updatePayload: any = { name, type, announcements, schedule, status };
+    if (playbackMode === 'foreground' || playbackMode === 'background') {
+      updatePayload.playbackMode = playbackMode;
+    }
+
     const updated = await AnnouncementPlaylist.findByIdAndUpdate(
       id,
-      { name, type, announcements, schedule, status },
+      updatePayload,
       { new: true }
     );
 

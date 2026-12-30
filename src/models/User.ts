@@ -106,6 +106,9 @@ export interface UserDocument extends Document {
   idProofAttach?: string;
   permissions?: string[];
   defaultAnnouncementFrequency?: number;
+  announcementPlaybackMode?: 'foreground' | 'background';
+  announcementAfterSongsCount?: number;
+  announcementInBetweenCount?: number;
 }
 
 const UserSchema: Schema = new Schema({
@@ -207,7 +210,22 @@ const UserSchema: Schema = new Schema({
   employeeId: { type: String, required: false },
   idProofAttach: { type: String, required: false },
   permissions: { type: [String], default: [] },
-  defaultAnnouncementFrequency: { type: Number, default: 1 }
+  defaultAnnouncementFrequency: { type: Number, default: 1 },
+  announcementPlaybackMode: {
+    type: String,
+    enum: ['foreground', 'background'],
+    default: 'foreground',
+  },
+  announcementAfterSongsCount: {
+    type: Number,
+    min: 1,
+    default: 1,
+  },
+  announcementInBetweenCount: {
+    type: Number,
+    min: 1,
+    default: 1,
+  }
 }, { 
   timestamps: true 
 });

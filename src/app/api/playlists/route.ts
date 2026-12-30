@@ -36,6 +36,7 @@ export async function POST(req: NextRequest) {
       description,
       frequencyInMinutes,
       allowConcurrent,
+      playbackMode,
     } = body;
 
     // Resolve type — accept either 'type' or 'category'
@@ -129,9 +130,11 @@ export async function POST(req: NextRequest) {
     
     let playlist;
     if (isAnnouncement) {
+      const resolvedPlaybackMode = playbackMode === 'background' ? 'background' : 'foreground';
       playlist = await AnnouncementPlaylist.create({
         name,
         type: resolvedType === "Instant Announcement" ? "announcement" : resolvedType,
+        playbackMode: resolvedPlaybackMode,
         userId: userId || null,
         announcements: resolvedFiles.map(f => ({
           file: f.path || f.url || f.fileUrl,
@@ -140,8 +143,8 @@ export async function POST(req: NextRequest) {
           maxVolume: globalMaxVolume ?? 100
         })),
         schedule: {
-          scheduleType: frequencyInMinutes ? 'hourly' : 'timed',
-          frequency: frequencyInMinutes ? Number(frequencyInMinutes) : undefined,
+          scheduleType: resolvedPlaybackMode === 'background' ? 'timed' : (frequencyInMinutes ? 'hourly' : 'timed'),
+          frequency: resolvedPlaybackMode === 'background' ? undefined : (frequencyInMinutes ? Number(frequencyInMinutes) : undefined),
           startDate: startDate || null,
           endDate: endDate || null,
           daysOfWeek: daysOfWeek || [],

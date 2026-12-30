@@ -7,6 +7,9 @@ export default function SettingsView() {
   const [saving, setSaving] = useState(false);
   const [userId, setUserId] = useState("");
   const [frequency, setFrequency] = useState(1);
+  const [playbackMode, setPlaybackMode] = useState<"foreground" | "background">("foreground");
+  const [afterSongsCount, setAfterSongsCount] = useState<string>("1");
+  const [inBetweenCount, setInBetweenCount] = useState<string>("1");
   const [message, setMessage] = useState("");
 
   useEffect(() => {
@@ -20,6 +23,9 @@ export default function SettingsView() {
         if (data.success && data.data?.length > 0) {
           const user = data.data[0];
           setFrequency(user.defaultAnnouncementFrequency || 1);
+          setPlaybackMode(user.announcementPlaybackMode === "background" ? "background" : "foreground");
+          setAfterSongsCount(String(Math.max(1, Number(user.announcementAfterSongsCount) || 1)));
+          setInBetweenCount(String(Math.max(1, Number(user.announcementInBetweenCount) || 1)));
         }
       })
       .catch(() => {})
@@ -31,10 +37,20 @@ export default function SettingsView() {
     setSaving(true);
     setMessage("");
     try {
+      const parsedAfterSongs = Math.max(1, Math.floor(Number(afterSongsCount) || 1));
+      const parsedInBetween = Math.max(1, Math.floor(Number(inBetweenCount) || 1));
+      setAfterSongsCount(String(parsedAfterSongs));
+      setInBetweenCount(String(parsedInBetween));
+
       const res = await fetch(`/api/user?userId=${userId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ defaultAnnouncementFrequency: frequency }),
+        body: JSON.stringify({
+          defaultAnnouncementFrequency: frequency,
+          announcementPlaybackMode: playbackMode,
+          announcementAfterSongsCount: parsedAfterSongs,
+          announcementInBetweenCount: parsedInBetween,
+        }),
       });
       const data = await res.json();
       if (data.success) {
@@ -65,17 +81,124 @@ export default function SettingsView() {
         </div>
         
         <div className="su-settings-form-group">
-          <label>Default Announcement Frequency (Minutes)</label>
-          <p className="su-settings-help">This is the default frequency used when scheduling announcements for devices in this store. The platform default is 1 minute.</p>
-          <input 
-            type="number" 
-            min="1" 
-            max="1440"
-            value={frequency} 
-            onChange={(e) => setFrequency(parseInt(e.target.value) || 1)} 
-            className="su-settings-input"
-          />
+          <label>Announcement Playback Mode</label>
+          <p className="su-settings-help">
+            Foreground plays announcements while lowering music volume. Background waits until full songs finish playing first.
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16, marginTop: 6 }}>
+            <label
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 10,
+                padding: "14px 16px",
+                borderRadius: 12,
+                cursor: "pointer",
+                border: playbackMode === "foreground" ? "2px solid #F05A28" : "1px solid #D6E2E4",
+                background: playbackMode === "foreground" ? "#FFF7F4" : "#F8FAFB",
+              }}
+            >
+              <input
+                type="radio"
+                name="storePlaybackMode"
+                value="foreground"
+                checked={playbackMode === "foreground"}
+                onChange={() => setPlaybackMode("foreground")}
+                style={{ marginTop: 3, accentColor: "#F05A28" }}
+              />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: "0.92rem", color: "#0E3B43" }}>Foreground</div>
+                <div style={{ fontSize: "0.78rem", color: "#64848D", marginTop: 2 }}>
+                  Music volume decreases while announcement plays. Frequency (minutes) is shown when creating announcements.
+                </div>
+              </div>
+            </label>
+
+            <label
+              style={{
+                display: "flex",
+                alignItems: "flex-start",
+                gap: 10,
+                padding: "14px 16px",
+                borderRadius: 12,
+                cursor: "pointer",
+                border: playbackMode === "background" ? "2px solid #11B5BB" : "1px solid #D6E2E4",
+                background: playbackMode === "background" ? "#EBF9FB" : "#F8FAFB",
+              }}
+            >
+              <input
+                type="radio"
+                name="storePlaybackMode"
+                value="background"
+                checked={playbackMode === "background"}
+                onChange={() => setPlaybackMode("background")}
+                style={{ marginTop: 3, accentColor: "#11B5BB" }}
+              />
+              <div>
+                <div style={{ fontWeight: 700, fontSize: "0.92rem", color: "#0E3B43" }}>Background</div>
+                <div style={{ fontSize: "0.78rem", color: "#64848D", marginTop: 2 }}>
+                  Full music tracks play first, then announcements play in order using the counts below.
+                </div>
+              </div>
+            </label>
+          </div>
         </div>
+
+        {playbackMode === "background" ? (
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+              gap: 18,
+              padding: 18,
+              borderRadius: 12,
+              background: "#F0FAFB",
+              border: "1px solid #CBECEF",
+              marginBottom: 24,
+            }}
+          >
+            <div className="su-settings-form-group" style={{ marginBottom: 0 }}>
+              <label>After Songs Count (afterSongsCount)</label>
+              <p className="su-settings-help">Play announcements after this many full songs finish (default: 1).</p>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={afterSongsCount}
+                onChange={(e) => setAfterSongsCount(e.target.value)}
+                className="su-settings-input"
+                style={{ background: "#fff" }}
+              />
+            </div>
+
+            <div className="su-settings-form-group" style={{ marginBottom: 0 }}>
+              <label>In-Between Count (inBetweenCount)</label>
+              <p className="su-settings-help">Number of announcement plays each break (repeats if fewer files; default: 1).</p>
+              <input
+                type="number"
+                min="1"
+                step="1"
+                value={inBetweenCount}
+                onChange={(e) => setInBetweenCount(e.target.value)}
+                className="su-settings-input"
+                style={{ background: "#fff" }}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="su-settings-form-group">
+            <label>Default Announcement Frequency (Minutes)</label>
+            <p className="su-settings-help">This is the default frequency used when scheduling announcements for devices in this store. The platform default is 1 minute.</p>
+            <input 
+              type="number" 
+              min="1" 
+              max="1440"
+              value={frequency} 
+              onChange={(e) => setFrequency(parseInt(e.target.value) || 1)} 
+              className="su-settings-input"
+            />
+          </div>
+        )}
 
         {message && (
           <div className={`su-settings-msg ${message.includes("success") ? "success" : "error"}`}>

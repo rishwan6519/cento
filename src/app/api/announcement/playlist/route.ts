@@ -123,7 +123,7 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
-    const { userId, name, type, announcements, schedule, status } = body;
+    const { userId, name, type, playbackMode, announcements, schedule, status } = body;
 
     if (!userId || !name || !Array.isArray(announcements) || !schedule) {
       return NextResponse.json({ error: 'Missing required fields' }, { status: 400 });
@@ -131,10 +131,13 @@ export async function POST(req: NextRequest) {
 
     await connectToDatabase();
 
+    const resolvedPlaybackMode = playbackMode === 'background' ? 'background' : 'foreground';
+
     const newPlaylist = await AnnouncementPlaylist.create({
       userId,
       name,
       type: type || 'announcement',
+      playbackMode: resolvedPlaybackMode,
       announcements,
       schedule,
       status: status || 'active',

@@ -20,6 +20,8 @@ export default function CreateAnnouncementWizard({ onNavigate, userRole, userId,
   const [endDate, setEndDate] = useState("");
   const [startTime, setStartTime] = useState("");
   const [endTime, setEndTime] = useState("");
+  const [frequencyInMinutes, setFrequencyInMinutes] = useState("");
+  const [playbackMode, setPlaybackMode] = useState<"foreground" | "background">("foreground");
   const [selectedDays, setSelectedDays] = useState<string[]>(['Tue', 'Fri']);
   const [volumeMin, setVolumeMin] = useState(30);
   const [volumeMax, setVolumeMax] = useState(80);
@@ -78,6 +80,41 @@ export default function CreateAnnouncementWizard({ onNavigate, userRole, userId,
       .catch(() => setDevices([]))
       .finally(() => setLoadingDevices(false));
   }, [userId, userRole, customerId]);
+
+  // Sync playback mode from the selected store's settings (default foreground)
+  useEffect(() => {
+    if (isInstant) return;
+    const matchedStoreIds = Array.from(
+      new Set(
+        devices
+          .filter((d: any) => selectedDeviceIds.includes(d.deviceId?._id || d._id))
+          .map((d: any) => d.userId?._id || (typeof d.userId === 'string' ? d.userId : null))
+          .filter(Boolean)
+      )
+    ) as string[];
+
+    const targetStoreId = matchedStoreIds.length === 1 ? matchedStoreIds[0] : (userRole === 'store' ? userId : '');
+    if (!targetStoreId) {
+      setPlaybackMode('foreground');
+      return;
+    }
+
+    let cancelled = false;
+    fetch(`/api/user?userId=${targetStoreId}`)
+      .then((r) => r.json())
+      .then((data) => {
+        if (cancelled) return;
+        if (data.success && Array.isArray(data.data) && data.data.length > 0) {
+          const mode = data.data[0]?.announcementPlaybackMode;
+          setPlaybackMode(mode === 'background' ? 'background' : 'foreground');
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDeviceIds, devices, userId, userRole, isInstant]);
 
   const fetchLibraryData = async () => {
     if (!userId) return;
@@ -381,6 +418,8 @@ export default function CreateAnnouncementWizard({ onNavigate, userRole, userId,
         userId,
         name: isInstant ? "Instant Broadcast" : playlistName,
         type: isInstant ? "Instant Announcement" : (announcementType || "announcement"),
+        playbackMode: isInstant ? "foreground" : playbackMode,
+        frequencyInMinutes: !isInstant && playbackMode === "foreground" && frequencyInMinutes ? Number(frequencyInMinutes) : undefined,
         startDate: isInstant ? new Date().toISOString().split('T')[0] : startDate,
         endDate: isInstant ? new Date().toISOString().split('T')[0] : endDate,
         startTime: isInstant ? new Date().toTimeString().split(' ')[0].substring(0, 5) : startTime,
@@ -827,6 +866,26 @@ export default function CreateAnnouncementWizard({ onNavigate, userRole, userId,
                   />
                 </div>
               </div>
+              {playbackMode === "foreground" && (
+                <div className="space-y-2">
+                  <label className="text-[13px] font-bold text-[#10353C]">Frequency (minutes)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    placeholder="e.g. 15"
+                    value={frequencyInMinutes}
+                    onChange={(e) => setFrequencyInMinutes(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-3 text-[13px] focus:outline-none focus:ring-2 focus:ring-cyan-500 transition-all"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className={`mb-6 px-4 py-3 rounded-xl text-[12px] border ${playbackMode === "background" ? "bg-cyan-50 border-cyan-200 text-[#0E3B43]" : "bg-orange-50 border-orange-200 text-[#0E3B43]"}`}>
+              <span className="font-bold">Playback Mode:</span>{" "}
+              {playbackMode === "background"
+                ? "Background (uses After Songs Count & In-Between Count from the selected store's settings)"
+                : "Foreground (plays over music while lowering music volume)"}
             </div>
 
             {/* Day Selection */}

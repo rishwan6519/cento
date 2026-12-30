@@ -184,7 +184,8 @@ export async function PUT(req: NextRequest) {
       );
     }
 
-    const { username, password, currentPassword, storeName, storeLocation, phone, email, companyName, location, mediaProvisioning, hasAllStoreAccess, assignedStoreId, provisionedFiles, approvalStatus, defaultAnnouncementFrequency } = await req.json();
+    const body = await req.json();
+    const { username, password, currentPassword, storeName, storeLocation, phone, email, companyName, location, mediaProvisioning, hasAllStoreAccess, assignedStoreId, provisionedFiles, approvalStatus, defaultAnnouncementFrequency, announcementPlaybackMode, announcementAfterSongsCount, announcementInBetweenCount } = body;
 
     const user = await User.findById(userId);
     if (!user) {
@@ -226,8 +227,8 @@ export async function PUT(req: NextRequest) {
     if (defaultAnnouncementFrequency !== undefined) {
       (user as any).defaultAnnouncementFrequency = defaultAnnouncementFrequency;
       
-      // Retroactively update all existing announcement playlists for this user
-      const playlists = await AnnouncementPlaylist.find({ 'schedule.scheduleType': 'hourly' });
+      // Retroactively update only this user's existing hourly announcement playlists
+      const playlists = await AnnouncementPlaylist.find({ userId: user._id, 'schedule.scheduleType': 'hourly' });
       for (const p of playlists) {
         if (p.schedule) {
           p.schedule.frequency = defaultAnnouncementFrequency;
@@ -235,6 +236,38 @@ export async function PUT(req: NextRequest) {
           await p.save();
         }
       }
+    }
+
+    if (announcementPlaybackMode !== undefined) {
+      if (announcementPlaybackMode !== 'foreground' && announcementPlaybackMode !== 'background') {
+        return NextResponse.json(
+          { success: false, message: "Invalid announcementPlaybackMode. Must be 'foreground' or 'background'." },
+          { status: 400 }
+        );
+      }
+      (user as any).announcementPlaybackMode = announcementPlaybackMode;
+    }
+
+    if (announcementAfterSongsCount !== undefined) {
+      const parsedAfter = Math.floor(Number(announcementAfterSongsCount));
+      if (!Number.isFinite(parsedAfter) || parsedAfter < 1) {
+        return NextResponse.json(
+          { success: false, message: "announcementAfterSongsCount must be a number greater than or equal to 1." },
+          { status: 400 }
+        );
+      }
+      (user as any).announcementAfterSongsCount = parsedAfter;
+    }
+
+    if (announcementInBetweenCount !== undefined) {
+      const parsedBetween = Math.floor(Number(announcementInBetweenCount));
+      if (!Number.isFinite(parsedBetween) || parsedBetween < 1) {
+        return NextResponse.json(
+          { success: false, message: "announcementInBetweenCount must be a number greater than or equal to 1." },
+          { status: 400 }
+        );
+      }
+      (user as any).announcementInBetweenCount = parsedBetween;
     }
 
     await user.save();
@@ -247,7 +280,7 @@ export async function PUT(req: NextRequest) {
         action: 'UPDATE_USER',
         entityType: 'User',
         entityId: user._id,
-        details: { username: user.username, fieldsUpdated: Object.keys(await req.json()) }
+        details: { username: user.username, fieldsUpdated: Object.keys(body) }
       });
     } catch (logError) {
       console.error('Failed to log update user activity:', logError);

@@ -40,6 +40,7 @@ import {
   Film
 } from "lucide-react";
 import CreateAnnouncementWizard from "../components/CreateAnnouncementWizard";
+import StoreAnnouncementSettings from "@/components/Announcement/StoreAnnouncementSettings";
 import SubUsersView from "../components/SubUsersView";
 import AuditLogsView from "../components/AuditLogsView";
 import { useRouter } from "next/navigation";
@@ -509,6 +510,7 @@ const StoreDetailView = ({ store, setActiveView }: { store: any, setActiveView: 
   const [assignments, setAssignments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [activeStoreTab, setActiveStoreTab] = useState<"devices" | "announcements">("devices");
 
   const fetchDevices = async () => {
     if (!store?._id) return;
@@ -559,11 +561,40 @@ const StoreDetailView = ({ store, setActiveView }: { store: any, setActiveView: 
   return (
     <div className="pb-12">
       <h1 className="text-3xl font-bold text-gray-900 mb-2">{storeName}</h1>
-      <div className="flex items-center gap-2 text-gray-600 mb-8">
+      <div className="flex items-center gap-2 text-gray-600 mb-6">
         <MapPin size={18} className="text-[#FF5722]" />
         <span>{storeAddr}</span>
       </div>
 
+      <div className="flex items-center gap-3 border-b border-gray-200 mb-6 pb-2">
+        <button
+          onClick={() => setActiveStoreTab("devices")}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all ${
+            activeStoreTab === "devices"
+              ? "bg-[#10353C] text-white shadow-md shadow-[#10353C]/20"
+              : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
+          }`}
+        >
+          <Monitor size={17} />
+          Connected Devices ({devices.length})
+        </button>
+        <button
+          onClick={() => setActiveStoreTab("announcements")}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all ${
+            activeStoreTab === "announcements"
+              ? "bg-[#10353C] text-white shadow-md shadow-[#10353C]/20"
+              : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
+          }`}
+        >
+          <Volume2 size={17} />
+          Announcement Settings
+        </button>
+      </div>
+
+      {activeStoreTab === "announcements" ? (
+        <StoreAnnouncementSettings storeUserId={store?._id} storeName={storeName} />
+      ) : (
+      <>
       {devices.length === 0 ? (
         <div className="bg-white border rounded-2xl p-12 flex flex-col items-center justify-center shadow-sm border-orange-200/50 max-w-[800px]">
           <div className="w-16 h-16 bg-[#EBF5F6] rounded-2xl flex items-center justify-center text-[#FF5722] mb-4">
@@ -624,6 +655,8 @@ const StoreDetailView = ({ store, setActiveView }: { store: any, setActiveView: 
       >
         <Settings2 size={18} /> Connect devices
       </button>
+      </>
+      )}
     </div>
   );
 };
