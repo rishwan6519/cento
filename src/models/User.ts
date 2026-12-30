@@ -109,6 +109,13 @@ export interface UserDocument extends Document {
   announcementPlaybackMode?: 'foreground' | 'background';
   announcementAfterSongsCount?: number;
   announcementInBetweenCount?: number;
+  socialCredentials?: {
+    facebookPageId?: string;
+    facebookPageAccessToken?: string;
+    facebookPageName?: string;
+    instagramBusinessId?: string;
+    instagramUsername?: string;
+  };
 }
 
 const UserSchema: Schema = new Schema({
@@ -225,6 +232,13 @@ const UserSchema: Schema = new Schema({
     type: Number,
     min: 1,
     default: 1,
+  },
+  socialCredentials: {
+    facebookPageId: { type: String, required: false },
+    facebookPageAccessToken: { type: String, required: false },
+    facebookPageName: { type: String, required: false },
+    instagramBusinessId: { type: String, required: false },
+    instagramUsername: { type: String, required: false },
   }
 }, { 
   timestamps: true 

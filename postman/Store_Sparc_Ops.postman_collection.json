@@ -1,0 +1,910 @@
+{
+  "info": {
+    "_postman_id": "7b8e5a12-4c22-4d91-9e12-3c8f8b091e32",
+    "name": "Store Sparc Ops API (Clean Formats)",
+    "description": "Standard Postman collection with request field schemas and empty response templates for live server testing.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      
+      "key": "baseUrl",
+      "value": "https://iot-test.metizstoresparc.com/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "token",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "storeId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "staffUserId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "managerUserId",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "weekStart",
+      "value": "YYYY-MM-DD",
+      "type": "string"
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "1. Authentication & Config",
+      "item": [
+        {
+          "name": "Staff / Manager Login (Acquire Auth Token)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var data = pm.response.json();",
+                  "    if (data.token) {",
+                  "        pm.collectionVariables.set(\"token\", data.token);",
+                  "    }",
+                  "    if (data.user_id) {",
+                  "        pm.collectionVariables.set(\"staffUserId\", data.user_id);",
+                  "    }",
+                  "    if (data.store && data.store.id) {",
+                  "        pm.collectionVariables.set(\"storeId\", data.store.id);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"string\",\n  \"password\": \"string\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "login"]
+            },
+            "description": "Authenticates a Staff or Store Manager user with username and password, returning a JWT Bearer token. On success, the Postman test script automatically stores the token, staffUserId, and storeId into collection variables."
+          },
+          "response": []
+        },
+        {
+          "name": "Resolve Caller Identity (GAP-API-001)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/auth/resolve",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "resolve"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Start MFA Challenge (GAP-API-001)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var data = pm.response.json();",
+                  "    if (data.challenge_id) {",
+                  "        pm.collectionVariables.set(\"challengeId\", data.challenge_id);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{staffUserId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": \"string\",\n  \"method\": \"sms\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/mfa/start",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "mfa", "start"]
+            },
+            "description": "Initiates an MFA verification challenge, returning challenge_id, code_length, and masked destination_hint (e.g. phone number)."
+          },
+          "response": []
+        },
+        {
+          "name": "Verify MFA Code (GAP-API-001)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    var data = pm.response.json();",
+                  "    if (data.token) {",
+                  "        pm.collectionVariables.set(\"token\", data.token);",
+                  "    }",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"challenge_id\": \"string\",\n  \"code\": \"string\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/mfa/verify",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "mfa", "verify"]
+            },
+            "description": "Verifies the 6-digit MFA challenge code. On success, issues a full session JWT token."
+          },
+          "response": []
+        },
+        {
+          "name": "Sign Out Session (GAP-API-001)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{staffUserId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"device_token\": \"string\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/auth/sign-out",
+              "host": ["{{baseUrl}}"],
+              "path": ["auth", "sign-out"]
+            },
+            "description": "Ends the user session server-side and removes push notifications device registration."
+          },
+          "response": []
+        },
+        {
+          "name": "Get Store Configuration (GAP-API-014)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/store/config",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "config"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Update Store Configuration & Geofence (Manager / Admin)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"latitude\": 0.0,\n  \"longitude\": 0.0,\n  \"geofence_radius\": 0,\n  \"whatsapp_group_link\": \"string\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/store/config",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "config"]
+            },
+            "description": "Updates the store physical coordinates (latitude & longitude), geofence radius in metres, and WhatsApp group link. Allowed for Store Manager or Central Admin."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "2. Attendance & Geofencing",
+      "item": [
+        {
+          "name": "Get Today Attendance Status (GAP-API-004)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/attendance/today",
+              "host": ["{{baseUrl}}"],
+              "path": ["attendance", "today"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Check-in with GPS Location (GAP-API-004)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"store_id\": \"{{storeId}}\",\n  \"client_timestamp\": \"{{$isoTimestamp}}\",\n  \"location_reading\": {\n    \"latitude\": 0.0,\n    \"longitude\": 0.0,\n    \"accuracy\": 0,\n    \"time\": \"{{$isoTimestamp}}\"\n  },\n  \"manual_confirmation_requested\": false\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/attendance/check-in",
+              "host": ["{{baseUrl}}"],
+              "path": ["attendance", "check-in"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Check-out at End of Shift (GAP-API-004)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"client_timestamp\": \"{{$isoTimestamp}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/attendance/check-out",
+              "host": ["{{baseUrl}}"],
+              "path": ["attendance", "check-out"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "3. Roster Planning & Publishing",
+      "item": [
+        {
+          "name": "Staff - Get My Published Shifts (GAP-API-002)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/roster/published?week_start={{weekStart}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["roster", "published"],
+              "query": [
+                { "key": "week_start", "value": "{{weekStart}}" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Manager - Get Week Plan & Coverage (GAP-SM-007)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/store/roster?week_start={{weekStart}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "roster"],
+              "query": [
+                { "key": "week_start", "value": "{{weekStart}}" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Manager - Assign Shifts (GAP-SM-007)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"week_start\": \"{{weekStart}}\",\n  \"staff_member\": \"{{staffUserId}}\",\n  \"staff_name\": \"\",\n  \"shifts\": [\n    { \"date\": \"YYYY-MM-DD\", \"start\": 540, \"end\": 1020 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/store/roster/shifts",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "roster", "shifts"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Manager - Publish Week Roster (GAP-SM-008)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"week_start\": \"{{weekStart}}\",\n  \"client_timestamp\": \"{{$isoTimestamp}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/store/roster/publish",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "roster", "publish"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "4. Staff Availability",
+      "item": [
+        {
+          "name": "Staff - Get My Availability (Week) (GAP-API-006)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/availability?week_start={{weekStart}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["availability"],
+              "query": [
+                { "key": "week_start", "value": "{{weekStart}}" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff - Get My Monthly Availability (GAP-API-006)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/availability?month=2026-11",
+              "host": ["{{baseUrl}}"],
+              "path": ["availability"],
+              "query": [
+                { "key": "month", "value": "2026-11" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff - Submit Availability (Week) (GAP-API-006)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"week_start\": \"{{weekStart}}\",\n  \"days\": [\n    { \"date\": \"YYYY-MM-DD\", \"status\": \"available\", \"from_minutes\": 540, \"to_minutes\": 1020, \"note\": \"\" }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/availability",
+              "host": ["{{baseUrl}}"],
+              "path": ["availability"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff - Submit Monthly Days Off (GAP-API-006)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"month\": \"2026-11\",\n  \"days_off\": [\n    \"YYYY-MM-DD\"\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/availability",
+              "host": ["{{baseUrl}}"],
+              "path": ["availability"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Manager - View Team Availability (GAP-SM-006)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/store/availability/team?week_start={{weekStart}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "availability", "team"],
+              "query": [
+                { "key": "week_start", "value": "{{weekStart}}" }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "5. Swaps & Manager Approvals",
+      "item": [
+        {
+          "name": "Staff - List My Swap Requests (GAP-API-003)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swaps",
+              "host": ["{{baseUrl}}"],
+              "path": ["swaps"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff - Request Shift Swap (GAP-API-003)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"shift_id\": \"\",\n  \"client_timestamp\": \"{{$isoTimestamp}}\",\n  \"reason\": \"string\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/swaps",
+              "host": ["{{baseUrl}}"],
+              "path": ["swaps"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff - Withdraw Swap Request (GAP-API-003)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/swaps/:id/withdraw",
+              "host": ["{{baseUrl}}"],
+              "path": ["swaps", ":id", "withdraw"],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "",
+                  "description": "Approval / Swap Request ID"
+                }
+              ]
+            },
+            "description": "Withdraws a pending shift swap request submitted by the staff before it is decided by the manager."
+          },
+          "response": []
+        },
+        {
+          "name": "Manager - List Approvals Queue (GAP-SM-003)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/store/approvals",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "approvals"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Manager - Approve / Decline Decision (GAP-SM-003)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approve\": true,\n  \"reason\": \"\",\n  \"client_timestamp\": \"{{$isoTimestamp}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/store/approvals/:id/decide",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "approvals", ":id", "decide"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "6. Task Management",
+      "item": [
+        {
+          "name": "List Visible Tasks (GAP-API-007)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Manager - Create Task (GAP-SM-009)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"\",\n  \"note\": \"\",\n  \"category\": \"group\",\n  \"role\": \"\",\n  \"due_date\": \"{{$isoTimestamp}}\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/tasks",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff - Claim Task (GAP-API-007)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/:id/claim",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks", ":id", "claim"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff - Complete Task (GAP-API-007)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/:id/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks", ":id", "complete"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff - Release Task Back to Team (GAP-API-007)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/tasks/:id/release",
+              "host": ["{{baseUrl}}"],
+              "path": ["tasks", ":id", "release"]
+            },
+            "description": "Releases a claimed task back to the team pool so other staff on shift can claim and finish it."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "7. Weekly Hours & Confirmation",
+      "item": [
+        {
+          "name": "Staff - Get Weekly Hours Summary (GAP-API-005)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/hours?week_start={{weekStart}}",
+              "host": ["{{baseUrl}}"],
+              "path": ["hours"],
+              "query": [
+                { "key": "week_start", "value": "{{weekStart}}" }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Staff - Submit Attendance Corrections / Confirm (GAP-API-005)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"action\": \"confirm_week\",\n  \"week_start\": \"{{weekStart}}\",\n  \"corrections\": [\n    { \"date\": \"YYYY-MM-DD\", \"start\": 540, \"end\": 1020 }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/hours",
+              "host": ["{{baseUrl}}"],
+              "path": ["hours"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "8. Store Dashboard & Announcements",
+      "item": [
+        {
+          "name": "Manager - Get Store Dashboard (GAP-SM-002)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/store/dashboard",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "dashboard"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Manager - Send Announcement (GAP-SM-010)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"\",\n  \"scheduled_for\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/store/announcements",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "announcements"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "9. Store Screens & Reports",
+      "item": [
+        {
+          "name": "Staff/Manager - List Store Screens (GAP-API-011)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/store/screens",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "screens"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Manager - Report Screen Offline (GAP-SM-011)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "x-user-id", "value": "{{managerUserId}}" },
+              { "key": "x-user-role", "value": "Store Manager" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/store/screens/:id/report-offline",
+              "host": ["{{baseUrl}}"],
+              "path": ["store", "screens", ":id", "report-offline"]
+            }
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "10. Alerts & Push Tokens",
+      "item": [
+        {
+          "name": "Staff - Get Alerts Feed (GAP-API-008)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/alerts",
+              "host": ["{{baseUrl}}"],
+              "path": ["alerts"]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Register Mobile FCM Push Token (GAP-API-009)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "x-user-id", "value": "{{staffUserId}}" },
+              { "key": "x-user-role", "value": "Staff" },
+              { "key": "x-store-id", "value": "{{storeId}}" },
+              { "key": "Idempotency-Key", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"\",\n  \"platform\": \"Android\",\n  \"app_id\": \"com.storesparc.ops\",\n  \"environment\": \"test\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/push/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["push", "register"]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ]
+}

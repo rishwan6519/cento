@@ -44,6 +44,13 @@ import StoreAnnouncementSettings from "@/components/Announcement/StoreAnnounceme
 import SubUsersView from "../components/SubUsersView";
 import AuditLogsView from "../components/AuditLogsView";
 import { useRouter } from "next/navigation";
+import AIVideoTemplatesView from "../store_user/AIVideoTemplatesView";
+import MediaLibraryView from "../store_user/MediaLibraryView";
+import SocialSchedulerView from "../store_user/SocialSchedulerView";
+import TemplateEditorView from "../store_user/TemplateEditorView";
+import ViewAllCampaigns from "../store_user/ViewAllCampaigns";
+import CreateMediaPlaylist from "../store_user/CreateMediaPlaylist";
+import TimelineSchedulesView from "../store_user/TimelineSchedulesView";
 
 // --- Sub-components for different views ---
 
@@ -204,7 +211,12 @@ const OnboardStoreView = ({ accountAdminId, customerId, onComplete }: { accountA
     email: '',
     location: '',
     password: '',
-    confirmPassword: ''
+    confirmPassword: '',
+    facebookPageName: '',
+    facebookPageId: '',
+    facebookPageAccessToken: '',
+    instagramUsername: '',
+    instagramBusinessId: ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -235,12 +247,23 @@ const OnboardStoreView = ({ accountAdminId, customerId, onComplete }: { accountA
           storeLocation: formData.location,
           controllerId: accountAdminId,
           customerId: customerId,
+          socialCredentials: {
+            facebookPageName: formData.facebookPageName.trim() || undefined,
+            facebookPageId: formData.facebookPageId.trim() || undefined,
+            facebookPageAccessToken: formData.facebookPageAccessToken.trim() || undefined,
+            instagramUsername: formData.instagramUsername.trim() || undefined,
+            instagramBusinessId: formData.instagramBusinessId.trim() || undefined,
+          }
         })
       });
       const data = await res.json();
       if (data.success) {
         toast.success(`Store "${username}" created successfully!`);
-        setFormData({ storeName: '', email: '', location: '', password: '', confirmPassword: '' });
+        setFormData({ 
+          storeName: '', email: '', location: '', password: '', confirmPassword: '',
+          facebookPageName: '', facebookPageId: '', facebookPageAccessToken: '',
+          instagramUsername: '', instagramBusinessId: ''
+        });
         if (onComplete) onComplete();
       } else {
         toast.error(data.message || 'Failed to create store');
@@ -285,6 +308,40 @@ const OnboardStoreView = ({ accountAdminId, customerId, onComplete }: { accountA
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">Confirm Password <span className="text-red-500">*</span></label>
           <input type="password" value={formData.confirmPassword} onChange={e => setFormData({...formData, confirmPassword: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+        </div>
+
+        {/* Social Media Broadcasting Credentials */}
+        <div className="md:col-span-2 pt-4 border-t border-gray-100">
+          <div className="flex items-center gap-2 mb-3">
+            <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 font-bold text-sm">
+              🌐
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-gray-900">Social Media Broadcasting Accounts</h3>
+              <p className="text-xs text-gray-500">Configure this store's Facebook Page & Instagram account for automated video & post publishing.</p>
+            </div>
+          </div>
+        </div>
+
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Facebook Page Name</label>
+          <input type="text" placeholder="e.g. Cento Store Downtown" value={formData.facebookPageName} onChange={e => setFormData({...formData, facebookPageName: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+        </div>
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Facebook Page ID</label>
+          <input type="text" placeholder="e.g. 102938475610293" value={formData.facebookPageId} onChange={e => setFormData({...formData, facebookPageId: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Facebook Page Access Token</label>
+          <input type="password" placeholder="e.g. EAAB..." value={formData.facebookPageAccessToken} onChange={e => setFormData({...formData, facebookPageAccessToken: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50 font-mono text-xs" />
+        </div>
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Instagram Business Account ID</label>
+          <input type="text" placeholder="e.g. 17841400000000000" value={formData.instagramBusinessId} onChange={e => setFormData({...formData, instagramBusinessId: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+        </div>
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Instagram Username / Handle</label>
+          <input type="text" placeholder="e.g. @centostore_downtown" value={formData.instagramUsername} onChange={e => setFormData({...formData, instagramUsername: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
         </div>
       </div>
 
@@ -438,7 +495,44 @@ const AllStoresView = ({ setActiveView, setSelectedStore, accountAdminId, custom
               <Store size={24} />
             </div>
             <h3 className="text-xl font-bold">{store.storeName || store.username || "Unnamed Store"}</h3>
-            <p className="text-white/60 text-sm">{store._id.substring(0,8).toUpperCase()}</p>
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  navigator.clipboard.writeText(store._id);
+                  toast.success("Store Account ID copied!");
+                }}
+                className="bg-black/30 hover:bg-black/50 text-white/90 font-mono text-[11px] px-2.5 py-1 rounded-lg flex items-center gap-1.5 transition-colors"
+                title="Click to copy full Store Account ID"
+              >
+                <span className="text-white/50 text-[10px]">Account ID:</span>
+                <span className="font-semibold">{store._id.substring(0, 10)}...</span>
+                <span className="text-cyan-300 text-[10px]">Copy</span>
+              </button>
+              {store.socialCredentials?.facebookPageId && (
+                <span className="bg-blue-600/80 text-white text-[11px] px-2.5 py-0.5 rounded-full font-medium" title={`FB Page: ${store.socialCredentials.facebookPageName || ''} (ID: ${store.socialCredentials.facebookPageId})`}>
+                  📘 {store.socialCredentials.facebookPageName || 'FB Configured'}
+                </span>
+              )}
+              {store.socialCredentials?.instagramBusinessId && (
+                <span className="bg-pink-600/80 text-white text-[11px] px-2.5 py-0.5 rounded-full font-medium" title={`IG: ${store.socialCredentials.instagramUsername || ''} (ID: ${store.socialCredentials.instagramBusinessId})`}>
+                  📸 {store.socialCredentials.instagramUsername || 'IG Configured'}
+                </span>
+              )}
+              {(!store.socialCredentials?.facebookPageId && !store.socialCredentials?.instagramBusinessId) && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onEdit?.(store);
+                  }}
+                  className="bg-amber-500/30 hover:bg-amber-500/50 text-amber-200 border border-amber-400/30 text-[10px] px-2 py-0.5 rounded-full font-semibold transition-colors"
+                >
+                  + Add Social Credentials
+                </button>
+              )}
+            </div>
           </div>
           <div className="p-6">
             <div className="space-y-3 mb-6 text-sm text-gray-600">
@@ -505,12 +599,12 @@ const AllStoresView = ({ setActiveView, setSelectedStore, accountAdminId, custom
   );
 };
 
-const StoreDetailView = ({ store, setActiveView }: { store: any, setActiveView: (v:string)=>void }) => {
+const StoreDetailView = ({ store, setActiveView, onEdit }: { store: any, setActiveView: (v:string)=>void, onEdit?: (s:any)=>void }) => {
   const [devices, setDevices] = useState<any[]>([]);
   const [assignments, setAssignments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [removingId, setRemovingId] = useState<string | null>(null);
-  const [activeStoreTab, setActiveStoreTab] = useState<"devices" | "announcements">("devices");
+  const [activeStoreTab, setActiveStoreTab] = useState<"devices" | "templates" | "media" | "social" | "announcements">("devices");
 
   const fetchDevices = async () => {
     if (!store?._id) return;
@@ -560,16 +654,124 @@ const StoreDetailView = ({ store, setActiveView }: { store: any, setActiveView: 
 
   return (
     <div className="pb-12">
-      <h1 className="text-3xl font-bold text-gray-900 mb-2">{storeName}</h1>
-      <div className="flex items-center gap-2 text-gray-600 mb-6">
-        <MapPin size={18} className="text-[#FF5722]" />
-        <span>{storeAddr}</span>
+      {/* Top Navigation & Edit Action */}
+      <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
+        <button 
+          onClick={() => setActiveView("all_stores")} 
+          className="flex items-center gap-2 text-sm font-semibold text-gray-600 hover:text-gray-900 bg-white border border-gray-200 px-4 py-2 rounded-xl hover:bg-gray-50 transition-all shadow-sm"
+        >
+          <ArrowRight className="rotate-180" size={16} />
+          Back to All Stores
+        </button>
+        <div className="flex items-center gap-2 flex-wrap">
+          <button 
+            onClick={() => setActiveStoreTab("social")} 
+            className="flex items-center gap-2 text-sm font-bold text-cyan-800 bg-cyan-50 border border-cyan-200 hover:bg-cyan-100 px-4 py-2.5 rounded-xl transition-all shadow-sm"
+          >
+            <Clock size={16} />
+            Schedule Social Post for {storeName}
+          </button>
+          <button 
+            onClick={() => setActiveView("ai_video_templates")} 
+            className="flex items-center gap-2 text-sm font-bold text-indigo-800 bg-indigo-50 border border-indigo-200 hover:bg-indigo-100 px-4 py-2.5 rounded-xl transition-all shadow-sm"
+          >
+            <Film size={16} />
+            Create Video from Template
+          </button>
+          <button 
+            onClick={() => onEdit ? onEdit(store) : setActiveView("edit_store")} 
+            className="flex items-center gap-2 text-sm font-bold text-white bg-[#FF5722] hover:bg-[#F4511E] px-4 py-2.5 rounded-xl transition-all shadow-md shadow-[#FF5722]/20"
+          >
+            <Edit size={16} />
+            Edit Credentials
+          </button>
+        </div>
       </div>
 
+      {/* Store Account & Credentials Card */}
+      <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 mb-8">
+        <div className="flex items-center justify-between border-b border-gray-100 pb-4 mb-5">
+          <div className="flex items-center gap-3">
+            <div className="w-12 h-12 rounded-xl bg-orange-50 flex items-center justify-center text-[#FF5722]">
+              <Store size={24} />
+            </div>
+            <div>
+              <h1 className="text-2xl font-bold text-gray-900">{storeName}</h1>
+              <div className="flex items-center gap-2 text-gray-500 text-xs mt-0.5">
+                <MapPin size={14} className="text-[#FF5722]" />
+                <span>{storeAddr}</span>
+                <span>•</span>
+                <span>Created: {new Date(store?.createdAt || Date.now()).toLocaleDateString()}</span>
+              </div>
+            </div>
+          </div>
+          <button
+            onClick={() => onEdit ? onEdit(store) : setActiveView("edit_store")}
+            className="text-xs font-bold text-[#FF5722] hover:underline flex items-center gap-1.5 px-3 py-1.5 bg-orange-50 rounded-lg hover:bg-orange-100 transition-colors"
+          >
+            <Edit size={13} /> Edit Credentials
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Store Account ID */}
+          <div className="p-4 rounded-xl bg-gray-50 border border-gray-100">
+            <span className="text-xs font-bold text-gray-500 block mb-1">Store Account ID (User ID)</span>
+            <div className="flex items-center justify-between gap-2 mt-1">
+              <span className="font-mono text-xs font-bold text-gray-900 truncate" title={store?._id}>{store?._id}</span>
+              <button
+                type="button"
+                onClick={() => { navigator.clipboard.writeText(store?._id || ""); toast.success("Store Account ID copied!"); }}
+                className="text-xs text-cyan-600 hover:text-cyan-700 font-bold px-2 py-1 bg-cyan-50 rounded hover:bg-cyan-100 shrink-0 border border-cyan-200/60"
+              >
+                Copy
+              </button>
+            </div>
+          </div>
+
+          {/* Facebook Broadcasting */}
+          <div className="p-4 rounded-xl bg-blue-50/50 border border-blue-100">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs font-bold text-blue-900 flex items-center gap-1">📘 Facebook Page</span>
+              {store?.socialCredentials?.facebookPageId ? (
+                <span className="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-bold">Connected</span>
+              ) : (
+                <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full font-medium">Not set</span>
+              )}
+            </div>
+            <p className="text-xs font-semibold text-gray-800 truncate">
+              {store?.socialCredentials?.facebookPageName || "No Page Name"}
+            </p>
+            <p className="text-[11px] font-mono text-gray-500 truncate mt-0.5">
+              ID: {store?.socialCredentials?.facebookPageId || "—"}
+            </p>
+          </div>
+
+          {/* Instagram Broadcasting */}
+          <div className="p-4 rounded-xl bg-pink-50/50 border border-pink-100">
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-xs font-bold text-pink-900 flex items-center gap-1">📸 Instagram Account</span>
+              {store?.socialCredentials?.instagramBusinessId ? (
+                <span className="text-[10px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-bold">Connected</span>
+              ) : (
+                <span className="text-[10px] bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full font-medium">Not set</span>
+              )}
+            </div>
+            <p className="text-xs font-semibold text-gray-800 truncate">
+              {store?.socialCredentials?.instagramUsername || "No Handle"}
+            </p>
+            <p className="text-[11px] font-mono text-gray-500 truncate mt-0.5">
+              ID: {store?.socialCredentials?.instagramBusinessId || "—"}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      {/* Store Navigation Tabs */}
       <div className="flex items-center gap-3 border-b border-gray-200 mb-6 pb-2">
         <button
           onClick={() => setActiveStoreTab("devices")}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all ${
+          className={`flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm transition-all ${
             activeStoreTab === "devices"
               ? "bg-[#10353C] text-white shadow-md shadow-[#10353C]/20"
               : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
@@ -579,8 +781,30 @@ const StoreDetailView = ({ store, setActiveView }: { store: any, setActiveView: 
           Connected Devices ({devices.length})
         </button>
         <button
+          onClick={() => setActiveStoreTab("media")}
+          className={`flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm transition-all ${
+            activeStoreTab === "media"
+              ? "bg-[#10353C] text-white shadow-md shadow-[#10353C]/20"
+              : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
+          }`}
+        >
+          <FolderOpen size={17} />
+          Store Video Library &amp; Posted Videos
+        </button>
+        <button
+          onClick={() => setActiveStoreTab("social")}
+          className={`flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm transition-all ${
+            activeStoreTab === "social"
+              ? "bg-[#10353C] text-white shadow-md shadow-[#10353C]/20"
+              : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
+          }`}
+        >
+          <Clock size={17} />
+          Social Media Schedules &amp; Posts
+        </button>
+        <button
           onClick={() => setActiveStoreTab("announcements")}
-          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl font-bold text-sm transition-all ${
+          className={`flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm transition-all ${
             activeStoreTab === "announcements"
               ? "bg-[#10353C] text-white shadow-md shadow-[#10353C]/20"
               : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
@@ -593,8 +817,37 @@ const StoreDetailView = ({ store, setActiveView }: { store: any, setActiveView: 
 
       {activeStoreTab === "announcements" ? (
         <StoreAnnouncementSettings storeUserId={store?._id} storeName={storeName} />
+      ) : activeStoreTab === "media" ? (
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+          <div className="mb-4 pb-3 border-b border-gray-100 flex items-center justify-between">
+            <div>
+              <h2 className="text-xl font-bold text-gray-900">Videos &amp; Media for {storeName}</h2>
+              <p className="text-xs text-gray-500">All promotional videos, templates, and social broadcasting media</p>
+            </div>
+            <button
+              onClick={() => setActiveStoreTab("social")}
+              className="px-4 py-2 bg-cyan-600 text-white rounded-xl text-xs font-bold hover:bg-cyan-700 transition-all flex items-center gap-1.5"
+            >
+              <Clock size={14} /> Schedule Selected Media
+            </button>
+          </div>
+          <MediaLibraryView storeUserId={store?._id} storeName={storeName} />
+        </div>
+      ) : activeStoreTab === "social" ? (
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+          <div className="mb-4 pb-3 border-b border-gray-100">
+            <h2 className="text-xl font-bold text-gray-900">Social Media Broadcasts for {storeName}</h2>
+            <p className="text-xs text-gray-500">Scheduled promotions, instant broadcasts, live post status, and preview</p>
+          </div>
+          <SocialSchedulerView storeUserId={store?._id} storeName={storeName} onNavigate={setActiveView} />
+        </div>
       ) : (
-      <>
+        <>
+      <h2 className="text-xl font-bold text-gray-900 mb-4 flex items-center gap-2">
+        <Monitor size={20} className="text-[#00BCD4]" />
+        Connected Devices
+      </h2>
+
       {devices.length === 0 ? (
         <div className="bg-white border rounded-2xl p-12 flex flex-col items-center justify-center shadow-sm border-orange-200/50 max-w-[800px]">
           <div className="w-16 h-16 bg-[#EBF5F6] rounded-2xl flex items-center justify-center text-[#FF5722] mb-4">
@@ -655,7 +908,7 @@ const StoreDetailView = ({ store, setActiveView }: { store: any, setActiveView: 
       >
         <Settings2 size={18} /> Connect devices
       </button>
-      </>
+        </>
       )}
     </div>
   );
@@ -1354,7 +1607,12 @@ const EditStoreView = ({ store, accountAdminId, customerId, onComplete }: { stor
     email: store?.email || '',
     location: store?.storeLocation || store?.location || '',
     password: '',
-    confirmPassword: ''
+    confirmPassword: '',
+    facebookPageName: store?.socialCredentials?.facebookPageName || '',
+    facebookPageId: store?.socialCredentials?.facebookPageId || '',
+    facebookPageAccessToken: store?.socialCredentials?.facebookPageAccessToken || '',
+    instagramUsername: store?.socialCredentials?.instagramUsername || '',
+    instagramBusinessId: store?.socialCredentials?.instagramBusinessId || ''
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -1374,7 +1632,14 @@ const EditStoreView = ({ store, accountAdminId, customerId, onComplete }: { stor
         storeName: formData.storeName,
         email: formData.email,
         storeLocation: formData.location,
-        username: formData.storeName // Keep username synced with store name
+        username: formData.storeName, // Keep username synced with store name
+        socialCredentials: {
+          facebookPageName: formData.facebookPageName.trim() || undefined,
+          facebookPageId: formData.facebookPageId.trim() || undefined,
+          facebookPageAccessToken: formData.facebookPageAccessToken.trim() || undefined,
+          instagramUsername: formData.instagramUsername.trim() || undefined,
+          instagramBusinessId: formData.instagramBusinessId.trim() || undefined,
+        }
       };
       if (formData.password) body.password = formData.password;
 
@@ -1444,6 +1709,40 @@ const EditStoreView = ({ store, accountAdminId, customerId, onComplete }: { stor
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Confirm New Password</label>
             <input type="password" value={formData.confirmPassword} onChange={e => setFormData({...formData, confirmPassword: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+          </div>
+
+          {/* Social Media Broadcasting Credentials */}
+          <div className="md:col-span-2 pt-4 border-t border-gray-100">
+            <div className="flex items-center gap-2 mb-3">
+              <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center text-blue-600 font-bold text-sm">
+                🌐
+              </div>
+              <div>
+                <h3 className="text-base font-bold text-gray-900">Social Media Broadcasting Accounts</h3>
+                <p className="text-xs text-gray-500">Edit this store's Facebook Page & Instagram account for automated video & post publishing.</p>
+              </div>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Facebook Page Name</label>
+            <input type="text" placeholder="e.g. Cento Store Downtown" value={formData.facebookPageName} onChange={e => setFormData({...formData, facebookPageName: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Facebook Page ID</label>
+            <input type="text" placeholder="e.g. 102938475610293" value={formData.facebookPageId} onChange={e => setFormData({...formData, facebookPageId: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Facebook Page Access Token</label>
+            <input type="password" placeholder="e.g. EAAB..." value={formData.facebookPageAccessToken} onChange={e => setFormData({...formData, facebookPageAccessToken: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50 font-mono text-xs" />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Instagram Business Account ID</label>
+            <input type="text" placeholder="e.g. 17841400000000000" value={formData.instagramBusinessId} onChange={e => setFormData({...formData, instagramBusinessId: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Instagram Username / Handle</label>
+            <input type="text" placeholder="e.g. @centostore_downtown" value={formData.instagramUsername} onChange={e => setFormData({...formData, instagramUsername: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
           </div>
         </div>
 
@@ -1840,6 +2139,20 @@ export default function AccountAdminDashboard() {
   const router = useRouter();
   const [expandedMenu, setExpandedMenu] = useState<string>("stores");
   const [activeView, setActiveView] = useState("dashboard"); // Default
+  const [editorTemplateId, setEditorTemplateId] = useState<string | undefined>(undefined);
+  const [editorRatio, setEditorRatio] = useState<any>(undefined);
+
+  const handleNavigate = (view: string, extra?: any) => {
+    if (extra?.templateId) {
+      setEditorTemplateId(extra.templateId);
+      if (extra?.ratio) setEditorRatio(extra.ratio);
+    } else if (extra?.createNew || view === "templateEditor") {
+      setEditorTemplateId(undefined);
+      setEditorRatio(undefined);
+    }
+    setActiveView(view);
+  };
+  const [editingPlaylist, setEditingPlaylist] = useState<any>(null);
   const [selectedStore, setSelectedStore] = useState<any>(null);
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [userData, setUserData] = useState<any>(null);
@@ -1897,8 +2210,29 @@ export default function AccountAdminDashboard() {
 
   const rawSidebarLinks = [
     { id: "dashboard", label: "Dashboard", icon: LayoutDashboard, perm: null },
-    { id: "video_template", label: loadingSSO ? "Loading..." : "Video Template", icon: Film, perm: "video_template" },
+    { 
+      id: "video_social_platform", 
+      label: "Video & Social Platform", 
+      icon: Film,
+      perm: null,
+      subItems: [
+        { id: "ai_video_templates", label: "AI Video Templates", icon: Film },
+        { id: "media_library", label: "Media Library", icon: FolderOpen },
+        { id: "social_scheduler", label: "Social Media Scheduling", icon: Clock },
+      ]
+    },
   
+    { 
+      id: "campaigns_management", 
+      label: "Campaigns & Playlists", 
+      icon: MonitorPlay,
+      perm: null,
+      subItems: [
+        { id: "view_all_campaigns", label: "View all campaigns", icon: ListIcon },
+        { id: "create_media_playlist", label: "Create media playlist", icon: Plus },
+        { id: "timeline_schedules", label: "Timelines / Schedules", icon: Clock },
+      ]
+    },
     { 
       id: "stores", 
       label: "Store Management", 
@@ -1956,7 +2290,16 @@ export default function AccountAdminDashboard() {
       return;
     }
     if (hasSubItems) {
-      setExpandedMenu(expandedMenu === linkId ? "" : linkId);
+      const isAlreadyExpanded = expandedMenu === linkId;
+      setExpandedMenu(isAlreadyExpanded ? "" : linkId);
+      const targetLink = rawSidebarLinks.find(l => l.id === linkId);
+      if (targetLink?.subItems && targetLink.subItems.length > 0) {
+        const isCurrentSubActive = targetLink.subItems.some(sub => sub.id === activeView);
+        if (!isCurrentSubActive) {
+          const defaultSub = linkId === "stores" ? "all_stores" : linkId === "users" ? "all_users" : targetLink.subItems[0].id;
+          setActiveView(defaultSub);
+        }
+      }
     } else {
       setActiveView(linkId);
       setExpandedMenu("");
@@ -1966,10 +2309,40 @@ export default function AccountAdminDashboard() {
   const renderContent = () => {
     switch (activeView) {
       case "dashboard": return <DashboardView setActiveView={setActiveView} userData={userData} />;
+      case "view_all_campaigns": return (
+        <ViewAllCampaigns
+          onNavigate={(view: any) => {
+            if (view === "createMediaPlaylist" || view === "mediaManagement") {
+              setEditingPlaylist(null);
+              setActiveView("create_media_playlist");
+            } else {
+              setActiveView(view);
+            }
+          }}
+          onEdit={(p: any) => {
+            setEditingPlaylist(p);
+            setActiveView("create_media_playlist");
+          }}
+        />
+      );
+      case "create_media_playlist": return (
+        <CreateMediaPlaylist
+          onNavigate={(view: any) => {
+            setEditingPlaylist(null);
+            if (view === "viewAllCampaigns") {
+              setActiveView("view_all_campaigns");
+            } else {
+              setActiveView(view);
+            }
+          }}
+          editingPlaylist={editingPlaylist}
+        />
+      );
+      case "timeline_schedules": return <TimelineSchedulesView />;
       case "onboard_store": return <OnboardStoreView accountAdminId={userData?._id} customerId={userData?.customerId} onComplete={() => setActiveView("all_stores")} />;
       case "all_stores": return <AllStoresView setActiveView={setActiveView} setSelectedStore={setSelectedStore} accountAdminId={userData?._id} customerId={userData?.customerId} onEdit={(s) => { setSelectedStore(s); setActiveView("edit_store"); }} />;
       case "edit_store": return <EditStoreView store={selectedStore} accountAdminId={userData?._id} customerId={userData?.customerId} onComplete={() => setActiveView("all_stores")} />;
-      case "store_detail": return <StoreDetailView store={selectedStore} setActiveView={setActiveView} />;
+      case "store_detail": return <StoreDetailView store={selectedStore} setActiveView={setActiveView} onEdit={(s) => { setSelectedStore(s); setActiveView("edit_store"); }} />;
       case "connect_devices": return <AssignDeviceView customerId={userData?.customerId} accountAdminId={userData?._id} />;
       case "all_devices": return <AllDevicesView customerId={userData?.customerId} setActiveView={setActiveView} />;
       case "onboard_user": return <OnboardUserView accountAdminId={userData?._id} customerId={userData?.customerId} onComplete={() => setActiveView("all_users")} />;
@@ -1988,6 +2361,10 @@ export default function AccountAdminDashboard() {
         </div>
       );
       case "sub_users": return <SubUsersView creatorId={userData?._id} role={userData?.role || 'account_admin'} isAccountAdminCreatingStoreStaff={true} />;
+      case "ai_video_templates": return <AIVideoTemplatesView onNavigate={handleNavigate} storeUserId={userData?._id} />;
+      case "media_library": return <MediaLibraryView storeUserId={userData?._id} />;
+      case "social_scheduler": return <SocialSchedulerView onNavigate={handleNavigate} storeUserId={userData?._id} />;
+      case "templateEditor": return <TemplateEditorView onNavigate={handleNavigate} initialTemplateId={editorTemplateId} initialRatio={editorRatio} key={editorTemplateId || "account_admin_editor"} />;
       case "audit_logs": return <AuditLogsView userId={userData?._id} />;
       case "profile": return <ProfileView userData={userData} />;
       default: return <div className="text-gray-500 font-medium">This module is under development.</div>;
@@ -1997,7 +2374,7 @@ export default function AccountAdminDashboard() {
   return (
     <div className="flex h-screen bg-[#EBF5F6] font-sans overflow-hidden">
       {/* Sidebar */}
-      <aside className="w-[260px] bg-[#122A30] flex flex-col h-full text-white/80 shrink-0 shadow-xl z-20">
+      <aside className={`bg-[#122A30] flex flex-col h-full text-white/80 shrink-0 shadow-xl z-20 transition-all duration-300 ${activeView === "templateEditor" ? "w-0 opacity-0 overflow-hidden pointer-events-none p-0" : "w-[260px]"}`}>
         <div className="p-6 flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-[#00BCD4] flex items-center justify-center shrink-0 text-white shadow-md">
             <MonitorSmartphone size={24} />
@@ -2010,46 +2387,87 @@ export default function AccountAdminDashboard() {
 
         <nav className="flex-1 px-4 py-4 space-y-1 overflow-y-auto custom-scrollbar">
           {sidebarLinks.map((link) => {
-             const isExpanded = expandedMenu === link.id;
+             const isParentOfActive = !!link.subItems?.some(sub => sub.id === activeView);
+             const isExpanded = expandedMenu === link.id || isParentOfActive;
              const isDirectlyActive = activeView === link.id;
-             const isParentOfActive = link.subItems?.some(sub => sub.id === activeView);
              
              return (
                <div key={link.id} className="mb-1">
                  <button
+                   type="button"
                    onClick={() => handleMenuClick(link.id, !!link.subItems)}
-                   className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl transition-all duration-300 ${
+                   className={`w-full flex items-center justify-between px-4 py-3.5 rounded-xl transition-all duration-300 cursor-pointer select-none ${
                      isDirectlyActive
-                       ? "bg-[#FF5722] text-white shadow-lg shadow-[#FF5722]/20"
+                       ? "bg-[#FF5722] text-white shadow-lg shadow-[#FF5722]/20 font-semibold"
+                       : isParentOfActive
+                       ? "bg-white/10 text-white font-semibold"
                        : "hover:bg-white/5 text-white/70 hover:text-white"
                    }`}
                  >
                    <div className="flex items-center gap-3">
-                     <link.icon size={20} className={(isDirectlyActive || isParentOfActive) && !isDirectlyActive ? "text-[#00BCD4]" : (isDirectlyActive ? "text-white" : "text-[#00BCD4]")} />
+                     <link.icon
+                       size={20}
+                       className={
+                         isDirectlyActive
+                           ? "text-white"
+                           : isParentOfActive
+                           ? "text-[#00BCD4]"
+                           : "text-[#00BCD4]"
+                       }
+                     />
                      <span className="text-sm font-medium pr-2">{link.label}</span>
                    </div>
                    {link.subItems && (
-                     <ChevronDown size={16} className={`opacity-60 transition-transform ${isExpanded ? "rotate-180" : ""} ${isDirectlyActive ? "text-white" : ""}`} />
+                     <div
+                       role="button"
+                       tabIndex={0}
+                       onClick={(e) => {
+                         e.stopPropagation();
+                         setExpandedMenu(isExpanded ? "" : link.id);
+                       }}
+                       className="p-1 hover:bg-white/10 rounded-lg transition-colors cursor-pointer"
+                       title={isExpanded ? "Collapse" : "Expand"}
+                     >
+                       <ChevronDown
+                         size={16}
+                         className={`opacity-60 transition-transform duration-200 ${
+                           isExpanded ? "rotate-180" : ""
+                         } ${isDirectlyActive || isParentOfActive ? "text-white" : ""}`}
+                       />
+                     </div>
                    )}
                  </button>
 
                  {/* Expanded Sub-items */}
                  {link.subItems && isExpanded && (
-                   <div className="mt-2 space-y-1 ml-4 pl-4 border-l border-white/10">
-                     {link.subItems.map(subItem => (
-                       <button
-                         key={subItem.id}
-                         onClick={() => setActiveView(subItem.id)}
-                         className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-colors text-sm font-medium ${
-                           activeView === subItem.id
-                             ? "bg-[#FF5722] text-white shadow-sm"
-                             : "text-white/60 hover:text-white hover:bg-white/5"
-                         }`}
-                       >
-                         {activeView === subItem.id ? <subItem.icon size={16} className="text-white opacity-100 shrink-0" /> : <ListIcon size={16} className="opacity-60 shrink-0"/>}
-                         <span className="text-left whitespace-normal leading-tight">{subItem.label}</span>
-                       </button>
-                     ))}
+                   <div className="mt-1 space-y-1 ml-4 pl-4 border-l border-white/10">
+                     {link.subItems.map(subItem => {
+                       const isSubActive = activeView === subItem.id;
+                       return (
+                         <button
+                           type="button"
+                           key={subItem.id}
+                           onClick={(e) => {
+                             e.preventDefault();
+                             e.stopPropagation();
+                             setActiveView(subItem.id);
+                             setExpandedMenu(link.id);
+                           }}
+                           className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-lg transition-all text-sm font-medium cursor-pointer select-none ${
+                             isSubActive
+                               ? "bg-[#FF5722] text-white shadow-md shadow-[#FF5722]/30 font-bold"
+                               : "text-white/70 hover:text-white hover:bg-white/10"
+                           }`}
+                         >
+                           {isSubActive ? (
+                             <subItem.icon size={16} className="text-white opacity-100 shrink-0" />
+                           ) : (
+                             <ListIcon size={16} className="text-[#00BCD4] opacity-75 shrink-0" />
+                           )}
+                           <span className="text-left whitespace-normal leading-tight">{subItem.label}</span>
+                         </button>
+                       );
+                     })}
                    </div>
                  )}
                </div>
@@ -2057,7 +2475,11 @@ export default function AccountAdminDashboard() {
           })}
 
           <div className="mt-4 pt-4 border-t border-white/10">
-            <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all duration-300 hover:bg-white/5 text-white/70 hover:text-white">
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center gap-3 px-4 py-3.5 rounded-xl transition-all duration-300 hover:bg-white/5 text-white/70 hover:text-white cursor-pointer select-none"
+            >
               <LogOut size={20} className="text-[#00BCD4]" />
               <span className="text-sm font-medium">Logout</span>
             </button>
@@ -2105,8 +2527,8 @@ export default function AccountAdminDashboard() {
           </div>
         </header>
 
-        <div className="flex-1 overflow-y-auto p-8 content-scrollbar bg-[#EBF5F6]">
-          <div className="max-w-[1200px] mx-auto">
+        <div className={`flex-1 overflow-y-auto ${activeView === "templateEditor" ? "p-0 overflow-hidden bg-white" : "p-8 content-scrollbar bg-[#EBF5F6]"}`}>
+          <div className={activeView === "templateEditor" ? "w-full h-full" : "max-w-[1200px] mx-auto"}>
              {renderContent()}
           </div>
         </div>

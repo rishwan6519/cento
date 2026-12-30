@@ -5,6 +5,7 @@ import { existsSync } from "fs";
 import { connectToDatabase } from "@/lib/db";
 import Device from "@/models/Device";
 import DeviceScreenshot from "@/models/DeviceScreenshot";
+import { touchDeviceConnection } from "@/lib/deviceHeartbeat";
 
 export async function GET(req: NextRequest) {
   try {
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Prepare upload directory
-    const uploadDir = join(process.cwd(), "public", "uploads", "screenshots");
+    const uploadDir = join(process.cwd(), "uploads", "screenshots");
     if (!existsSync(uploadDir)) {
       await mkdir(uploadDir, { recursive: true });
     }

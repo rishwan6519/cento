@@ -14,6 +14,15 @@ export interface VideoTemplateDocument extends Document {
   offerDescription: string;
   ctaButtonText: string;
   offerLabel: string;
+  offerType?: string;
+  offertypeId?: string;
+  offertypename?: string;
+  offer_type?: {
+    id: string;
+    name: string;
+    offertypeId: string;
+    offertypename: string;
+  };
   priceLabel: string;
   discountLabel: string;
   footerText: string;
@@ -22,15 +31,36 @@ export interface VideoTemplateDocument extends Document {
   address: string;
   backgroundColor: string;
   primaryTextColor: string;
+  templateId?: number;
   secondaryTextColor: string;
   buttonColor: string;
   animationStyle: string;
   videoDuration: number;
   aspectRatio: string;
+  defaultAspectRatio?: string;
   language: string;
   aiModel?: string;
   isDummyOverride?: boolean;
   description?: string;
+  layers?: any;
+  aspectStore?: any;
+  configJson?: any;
+  backgroundUrl?: string;
+  aspectBackgrounds?: any;
+  productUrl?: string;
+  bgType?: string;
+  bgGradIndex?: number;
+  thumbnail?: string;
+  thumbnail_url?: string;
+  preview_url?: string;
+  previewUrl?: string;
+  logoUrl?: string;
+  musicUrl?: string;
+  fps?: number;
+  resolution?: number;
+  lastRenderedVideoUrl?: string;
+  renderedVideos?: any[];
+  decorations?: any[];
   status: TemplateStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -40,6 +70,10 @@ const positionOptions: PositionOption[] = ['left', 'right', 'top', 'bottom', 'ce
 
 const VideoTemplateSchema: Schema = new Schema(
   {
+    templateId: {
+      type: Number,
+      index: true,
+    },
     storeUserId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
@@ -86,6 +120,23 @@ const VideoTemplateSchema: Schema = new Schema(
       default: 'Shop Now',
       trim: true,
     },
+    offerType: {
+      type: String,
+      default: '',
+    },
+    offertypeId: {
+      type: String,
+      default: '',
+      index: true,
+    },
+    offertypename: {
+      type: String,
+      default: '',
+    },
+    offer_type: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
     offerLabel: {
       type: String,
       default: '',
@@ -103,7 +154,7 @@ const VideoTemplateSchema: Schema = new Schema(
     },
     footerText: {
       type: String,
-      default: '',
+      default: '*T&C apply. Images for representation only.',
       trim: true,
     },
     website: {
@@ -152,7 +203,12 @@ const VideoTemplateSchema: Schema = new Schema(
     },
     aspectRatio: {
       type: String,
-      default: '9:16',
+      default: '16:9',
+      trim: true,
+    },
+    defaultAspectRatio: {
+      type: String,
+      default: '16:9',
       trim: true,
     },
     language: {
@@ -179,18 +235,97 @@ const VideoTemplateSchema: Schema = new Schema(
       enum: ['Active', 'Inactive'],
       default: 'Active',
     },
+    layers: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+    aspectStore: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+    configJson: {
+      type: mongoose.Schema.Types.Mixed,
+      default: null,
+    },
+    backgroundUrl: {
+      type: String,
+      default: '',
+    },
+    aspectBackgrounds: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {},
+    },
+    productUrl: {
+      type: String,
+      default: '',
+    },
+    bgType: {
+      type: String,
+      default: 'image',
+    },
+    bgGradIndex: {
+      type: Number,
+      default: 0,
+    },
+    thumbnail: {
+      type: String,
+      default: '',
+    },
+    thumbnail_url: {
+      type: String,
+      default: '',
+    },
+    preview_url: {
+      type: String,
+      default: '',
+    },
+    previewUrl: {
+      type: String,
+      default: '',
+    },
+    logoUrl: {
+      type: String,
+      default: '',
+    },
+    musicUrl: {
+      type: String,
+      default: '',
+    },
+    fps: {
+      type: Number,
+      default: 30,
+    },
+    resolution: {
+      type: Number,
+      default: 720,
+    },
+    lastRenderedVideoUrl: {
+      type: String,
+      default: "",
+    },
+    decorations: {
+      type: mongoose.Schema.Types.Mixed,
+      default: [],
+    },
+    renderedVideos: {
+      type: mongoose.Schema.Types.Mixed,
+      default: [],
+    },
   },
   {
     timestamps: true,
     collection: 'video_templates',
+    strict: false,
   }
 );
 
 // Index for performance and ordering
 VideoTemplateSchema.index({ storeUserId: 1, createdAt: -1 });
 
-const VideoTemplate =
-  mongoose.models.VideoTemplate ||
-  mongoose.model<VideoTemplateDocument>('VideoTemplate', VideoTemplateSchema);
+if (mongoose.models.VideoTemplate) {
+  delete (mongoose.models as any).VideoTemplate;
+}
+
+const VideoTemplate = mongoose.model<VideoTemplateDocument>('VideoTemplate', VideoTemplateSchema);
 
 export default VideoTemplate;
