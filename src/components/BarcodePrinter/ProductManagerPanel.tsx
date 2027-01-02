@@ -9,7 +9,6 @@ import {
   Wand2,
   Trash2,
   Edit3,
-  Check,
   X,
   Search,
   Columns,
@@ -18,6 +17,8 @@ import {
   Copy,
   CheckSquare,
   Square,
+  Undo2,
+  Redo2,
 } from 'lucide-react';
 import {
   BARCODE_FORMATS,
@@ -33,6 +34,7 @@ import {
   parseSpreadsheetFile,
   slugifyColumnKey,
 } from './utils';
+import { EditProductModal } from './EditProductModal';
 
 interface ProductManagerPanelProps {
   config: BarcodeConfigData;
@@ -44,6 +46,10 @@ interface ProductManagerPanelProps {
   onToggleSelect: (id: string) => void;
   onToggleSelectAll: (checked: boolean) => void;
   onGoToPrint: () => void;
+  canUndo?: boolean;
+  canRedo?: boolean;
+  onUndo?: () => void;
+  onRedo?: () => void;
 }
 
 type ImportFieldTarget =
@@ -67,6 +73,10 @@ export const ProductManagerPanel: React.FC<ProductManagerPanelProps> = ({
   onToggleSelect,
   onToggleSelectAll,
   onGoToPrint,
+  canUndo = false,
+  canRedo = false,
+  onUndo,
+  onRedo,
 }) => {
   // Manual Form State
   const [name, setName] = useState('');
@@ -87,10 +97,9 @@ export const ProductManagerPanel: React.FC<ProductManagerPanelProps> = ({
   const [newColType, setNewColType] = useState<CustomColumn['type']>('text');
   const [newColDefault, setNewColDefault] = useState('');
 
-  // Search & Inline Edit
+  // Search & Edit Popup Modal
   const [search, setSearch] = useState('');
-  const [editingId, setEditingId] = useState<string | null>(null);
-  const [editDraft, setEditDraft] = useState<BarcodeProductData | null>(null);
+  const [editingProduct, setEditingProduct] = useState<BarcodeProductData | null>(null);
 
   // Excel / CSV Import Modal State
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -734,6 +743,28 @@ export const ProductManagerPanel: React.FC<ProductManagerPanelProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {(onUndo || onRedo) && (
+              <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
+                <button
+                  type="button"
+                  disabled={!canUndo}
+                  onClick={onUndo}
+                  title="Undo last product change"
+                  className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 hover:bg-white disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Undo2 size={13} /> Undo
+                </button>
+                <button
+                  type="button"
+                  disabled={!canRedo}
+                  onClick={onRedo}
+                  title="Redo"
+                  className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 hover:bg-white disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer"
+                >
+                  <Redo2 size={13} /> Redo
+                </button>
+              </div>
+            )}
             {selectedCount > 0 && (
               <button
                 type="button"
@@ -804,7 +835,6 @@ export const ProductManagerPanel: React.FC<ProductManagerPanelProps> = ({
               <tbody className="divide-y divide-slate-100">
                 {filteredProducts.map((p) => {
                   const key = getProductKey(p);
-                  const isEditing = editingId === key && editDraft;
                   const isSelected = p.selected !== false;
 
                   return (
@@ -828,80 +858,22 @@ export const ProductManagerPanel: React.FC<ProductManagerPanelProps> = ({
                         </button>
                       </td>
                       <td className="py-2.5 px-3 font-semibold text-slate-900">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            value={editDraft.productName}
-                            onChange={(e) => setEditDraft({ ...editDraft, productName: e.target.value })}
-                            className="px-2 py-1 rounded border border-[#00BCD4] text-xs w-40"
-                          />
-                        ) : (
-                          p.productName
-                        )}
+                        {p.productName}
                       </td>
                       <td className="py-2.5 px-3 font-mono font-bold text-[#0B2830]">
-                        {isEditing ? (
-                          <input
-                            type="text"
-                            value={editDraft.productCode}
-                            onChange={(e) => setEditDraft({ ...editDraft, productCode: e.target.value })}
-                            className="px-2 py-1 rounded border border-[#00BCD4] text-xs w-32 font-mono"
-                          />
-                        ) : (
-                          <span>{p.productCode}</span>
-                        )}
+                        <span>{p.productCode}</span>
                       </td>
                       <td className="py-2.5 px-3 font-bold text-slate-800 whitespace-nowrap">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            value={editDraft.price}
-                            onChange={(e) => setEditDraft({ ...editDraft, price: Number(e.target.value) || 0 })}
-                            className="px-2 py-1 rounded border border-[#00BCD4] text-xs w-20"
-                          />
-                        ) : (
-                          `${p.currency || config.currencySymbol}${Number(p.price || 0).toFixed(2).replace(/\.00$/, '')}`
-                        )}
+                        {`${p.currency || config.currencySymbol}${Number(p.price || 0).toFixed(2).replace(/\.00$/, '')}`}
                       </td>
                       <td className="py-2.5 px-3 text-slate-500 whitespace-nowrap">
-                        {isEditing ? (
-                          <input
-                            type="number"
-                            value={editDraft.mrp ?? ''}
-                            onChange={(e) =>
-                              setEditDraft({
-                                ...editDraft,
-                                mrp: e.target.value === '' ? undefined : Number(e.target.value),
-                              })
-                            }
-                            className="px-2 py-1 rounded border border-[#00BCD4] text-xs w-20"
-                          />
-                        ) : p.mrp !== undefined && p.mrp !== null ? (
-                          `${p.currency || config.currencySymbol}${Number(p.mrp).toFixed(2).replace(/\.00$/, '')}`
-                        ) : (
-                          '-'
-                        )}
+                        {p.mrp !== undefined && p.mrp !== null
+                          ? `${p.currency || config.currencySymbol}${Number(p.mrp).toFixed(2).replace(/\.00$/, '')}`
+                          : '-'}
                       </td>
                       {config.customColumns.map((col) => (
                         <td key={col.key} className="py-2.5 px-3 text-slate-600">
-                          {isEditing ? (
-                            <input
-                              type="text"
-                              value={editDraft.customFields?.[col.key] || ''}
-                              onChange={(e) =>
-                                setEditDraft({
-                                  ...editDraft,
-                                  customFields: {
-                                    ...editDraft.customFields,
-                                    [col.key]: e.target.value,
-                                  },
-                                })
-                              }
-                              className="px-2 py-1 rounded border border-[#00BCD4] text-xs w-24"
-                            />
-                          ) : (
-                            p.customFields?.[col.key] || '-'
-                          )}
+                          {p.customFields?.[col.key] || '-'}
                         </td>
                       ))}
                       <td className="py-2.5 px-3">
@@ -933,76 +905,47 @@ export const ProductManagerPanel: React.FC<ProductManagerPanelProps> = ({
                         </span>
                       </td>
                       <td className="py-2.5 px-3 text-right whitespace-nowrap">
-                        {isEditing ? (
-                          <div className="inline-flex gap-1">
-                            <button
-                              type="button"
-                              onClick={async () => {
-                                await onUpdateProduct(editDraft);
-                                setEditingId(null);
-                                setEditDraft(null);
-                              }}
-                              className="p-1.5 rounded-lg bg-emerald-50 text-emerald-600 hover:bg-emerald-100 cursor-pointer"
-                            >
-                              <Check size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingId(null);
-                                setEditDraft(null);
-                              }}
-                              className="p-1.5 rounded-lg bg-slate-100 text-slate-600 hover:bg-slate-200 cursor-pointer"
-                            >
-                              <X size={13} />
-                            </button>
-                          </div>
-                        ) : (
-                          <div className="inline-flex gap-1">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setEditingId(key);
-                                setEditDraft({ ...p, customFields: { ...p.customFields } });
-                              }}
-                              title="Edit"
-                              className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 hover:text-[#0B2830] cursor-pointer"
-                            >
-                              <Edit3 size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                const gen = generateBarcodeCode(config.codeGen);
-                                onAddProducts(
-                                  [
-                                    {
-                                      ...p,
-                                      _id: undefined,
-                                      localId: undefined,
-                                      productName: `${p.productName} (Copy)`,
-                                      productCode: gen.code,
-                                      selected: true,
-                                    },
-                                  ],
-                                  gen.nextSequence
-                                );
-                              }}
-                              title="Duplicate with new code"
-                              className="p-1.5 rounded-lg hover:bg-cyan-50 text-slate-500 hover:text-[#00BCD4] cursor-pointer"
-                            >
-                              <Copy size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => onDeleteProducts([key])}
-                              title="Delete"
-                              className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 cursor-pointer"
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </div>
-                        )}
+                        <div className="inline-flex gap-1">
+                          <button
+                            type="button"
+                            onClick={() => setEditingProduct(p)}
+                            title="Edit product in popup"
+                            className="px-2 py-1 rounded-lg bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-[#0B2830] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <Edit3 size={12} className="text-[#00BCD4]" /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const gen = generateBarcodeCode(config.codeGen);
+                              onAddProducts(
+                                [
+                                  {
+                                    ...p,
+                                    _id: undefined,
+                                    localId: undefined,
+                                    productName: `${p.productName} (Copy)`,
+                                    productCode: gen.code,
+                                    selected: true,
+                                  },
+                                ],
+                                gen.nextSequence
+                              );
+                            }}
+                            title="Duplicate with new code"
+                            className="p-1.5 rounded-lg hover:bg-cyan-50 text-slate-500 hover:text-[#00BCD4] cursor-pointer"
+                          >
+                            <Copy size={13} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteProducts([key])}
+                            title="Delete"
+                            className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 cursor-pointer"
+                          >
+                            <Trash2 size={13} />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -1110,6 +1053,24 @@ export const ProductManagerPanel: React.FC<ProductManagerPanelProps> = ({
           </div>
         </div>
       )}
+
+      {/* Clean Edit Product Popup Modal */}
+      <EditProductModal
+        isOpen={!!editingProduct}
+        product={editingProduct}
+        config={config}
+        onClose={() => setEditingProduct(null)}
+        onSave={async (updated, nextSeq) => {
+          await onUpdateProduct(updated);
+          if (nextSeq !== undefined) {
+            onUpdateConfig(
+              { ...config, codeGen: { ...config.codeGen, nextSequence: nextSeq } },
+              true
+            );
+          }
+          toast.success(`Updated "${updated.productName}"`);
+        }}
+      />
     </div>
   );
 };

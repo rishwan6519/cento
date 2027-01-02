@@ -12,6 +12,7 @@ import {
   Layers,
   Download,
   CheckCircle2,
+  Edit3,
 } from 'lucide-react';
 import {
   BarcodeConfigData,
@@ -19,6 +20,7 @@ import {
   BarcodeProductData,
 } from './types';
 import { exportProductsFile } from './utils';
+import { EditProductModal } from './EditProductModal';
 
 interface HistoryPanelProps {
   config: BarcodeConfigData;
@@ -28,6 +30,7 @@ interface HistoryPanelProps {
   onReprintHistoryBatch: (batch: BarcodePrintHistoryData) => void;
   onDeleteHistory: (id: string) => Promise<void>;
   onDeleteProduct: (id: string) => Promise<void>;
+  onUpdateProduct?: (item: BarcodeProductData) => Promise<void>;
   onSelectAllSavedForPrint: (items: BarcodeProductData[]) => void;
 }
 
@@ -39,11 +42,13 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
   onReprintHistoryBatch,
   onDeleteHistory,
   onDeleteProduct,
+  onUpdateProduct,
   onSelectAllSavedForPrint,
 }) => {
   const [subTab, setSubTab] = useState<'jobs' | 'catalog'>('jobs');
   const [search, setSearch] = useState('');
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [editingProduct, setEditingProduct] = useState<BarcodeProductData | null>(null);
 
   const filteredHistory = history.filter((h) => {
     if (!search.trim()) return true;
@@ -295,16 +300,28 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
                         {p.lastPrintedAt ? new Date(p.lastPrintedAt).toLocaleString() : 'Never'}
                       </td>
                       <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                        {p._id && (
-                          <button
-                            type="button"
-                            onClick={() => onDeleteProduct(p._id!)}
-                            className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 cursor-pointer"
-                            title="Delete product"
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        )}
+                        <div className="inline-flex items-center gap-1">
+                          {onUpdateProduct && (
+                            <button
+                              type="button"
+                              onClick={() => setEditingProduct(p)}
+                              className="px-2 py-1 rounded-lg bg-cyan-50 hover:bg-cyan-100 border border-cyan-200 text-[#0B2830] text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                              title="Edit saved product"
+                            >
+                              <Edit3 size={12} className="text-[#00BCD4]" /> Edit
+                            </button>
+                          )}
+                          {p._id && (
+                            <button
+                              type="button"
+                              onClick={() => onDeleteProduct(p._id!)}
+                              className="p-1.5 rounded-lg hover:bg-red-50 text-slate-400 hover:text-red-600 cursor-pointer"
+                              title="Delete product"
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -314,6 +331,17 @@ export const HistoryPanel: React.FC<HistoryPanelProps> = ({
           )}
         </div>
       )}
+
+      {/* Clean Edit Saved Product Popup */}
+      <EditProductModal
+        isOpen={!!editingProduct}
+        product={editingProduct}
+        config={config}
+        onClose={() => setEditingProduct(null)}
+        onSave={async (updated) => {
+          if (onUpdateProduct) await onUpdateProduct(updated);
+        }}
+      />
     </div>
   );
 };

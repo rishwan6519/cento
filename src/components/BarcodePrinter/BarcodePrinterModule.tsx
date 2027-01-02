@@ -129,6 +129,8 @@ export const BarcodePrinterModule: React.FC<BarcodePrinterModuleProps> = ({
   );
   const [products, setProducts] = useState<BarcodeProductData[]>([]);
   const [history, setHistory] = useState<BarcodePrintHistoryData[]>([]);
+  const [productUndoStack, setProductUndoStack] = useState<BarcodeProductData[][]>([]);
+  const [productRedoStack, setProductRedoStack] = useState<BarcodeProductData[][]>([]);
 
   // Fetch stores list for Central Admin selector
   useEffect(() => {
@@ -392,6 +394,8 @@ export const BarcodePrinterModule: React.FC<BarcodePrinterModuleProps> = ({
   };
 
   const handleUpdateProduct = async (item: BarcodeProductData) => {
+    setProductUndoStack((prev) => [...prev.slice(-19), products]);
+    setProductRedoStack([]);
     setProducts((prev) =>
       prev.map((p) =>
         (p._id && p._id === item._id) || (p.localId && p.localId === item.localId)
@@ -413,6 +417,11 @@ export const BarcodePrinterModule: React.FC<BarcodePrinterModuleProps> = ({
 
   const handleDeleteProducts = async (ids: string[]) => {
     if (ids.length === 0) return;
+    const removed = products.filter((p) => ids.includes(p._id || p.localId || p.productCode));
+    const snapshot = [...products];
+    setProductUndoStack((prev) => [...prev.slice(-19), snapshot]);
+    setProductRedoStack([]);
+
     const mongoIds = ids.filter((id) => /^[0-9a-fA-F]{24}$/.test(id));
     setProducts((prev) =>
       prev.filter((p) => !ids.includes(p._id || p.localId || p.productCode))
@@ -422,11 +431,105 @@ export const BarcodePrinterModule: React.FC<BarcodePrinterModuleProps> = ({
         await fetch(`/api/barcode/products?ids=${mongoIds.join(',')}`, {
           method: 'DELETE',
         });
-        toast.success(`Deleted ${ids.length} product(s)`);
+        toast(
+          (t) => (
+            <div className="flex items-center gap-3 text-xs font-semibold">
+              <span>Deleted {ids.length} product(s)</span>
+              <button
+                type="button"
+                onClick={() => {
+                  toast.dismiss(t.id);
+                  handleRestoreSnapshot(removed);
+                }}
+                className="px-2 py-1 rounded-md bg-[#00BCD4] text-white font-bold hover:bg-[#00ACC1] cursor-pointer"
+              >
+                Undo
+              </button>
+            </div>
+          ),
+          { duration: 6000 }
+        );
       } catch {
         toast.error('Failed to delete from server');
       }
     }
+  };
+
+  const handleRestoreSnapshot = async (itemsToRestore: BarcodeProductData[], replaceInState = false) => {
+    if (itemsToRestore.length === 0) return;
+    try {
+      const res = await fetch('/api/barcode/products', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ownerId: effectiveOwnerId,
+          customerId: customerId || undefined,
+          storeId: effectiveStoreId,
+          scope: effectiveScope,
+          products: itemsToRestore.map((p) => ({
+            productName: p.productName,
+            productCode: p.productCode,
+            price: p.price,
+            mrp: p.mrp,
+            currency: p.currency,
+            copies: p.copies,
+            barcodeFormat: p.barcodeFormat,
+            customFields: p.customFields,
+            source: p.source,
+          })),
+        }),
+      });
+      const json = await res.json();
+      if (json?.success && Array.isArray(json.data)) {
+        const restored: BarcodeProductData[] = json.data.map((p: any) => ({ ...p, selected: true }));
+        if (replaceInState) {
+          const byCode = new Map(restored.map((r) => [r.productCode, r]));
+          setProducts((prev) => prev.map((p) => byCode.get(p.productCode) || p));
+        } else {
+          setProducts((prev) => [...restored, ...prev]);
+        }
+        toast.success(`Restored ${restored.length} product(s)`);
+      }
+    } catch {
+      toast.error('Failed to restore product(s)');
+    }
+  };
+
+  const handleUndoProducts = async () => {
+    if (productUndoStack.length === 0) return;
+    const prevList = productUndoStack[productUndoStack.length - 1];
+    setProductUndoStack((s) => s.slice(0, -1));
+    setProductRedoStack((s) => [products, ...s.slice(0, 19)]);
+
+    // Find items deleted since prevList
+    const currentCodes = new Set(products.map((p) => p._id || p.productCode));
+    const missingItems = prevList.filter((p) => !currentCodes.has(p._id || p.productCode));
+
+    setProducts(prevList);
+    if (missingItems.length > 0) {
+      await handleRestoreSnapshot(missingItems, true);
+    } else {
+      // Revert edited items in DB
+      for (const item of prevList) {
+        if (item._id && /^[0-9a-fA-F]{24}$/.test(item._id)) {
+          fetch('/api/barcode/products', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(item),
+          }).catch(() => {});
+        }
+      }
+      toast.success('Undid last product change');
+    }
+  };
+
+  const handleRedoProducts = async () => {
+    if (productRedoStack.length === 0) return;
+    const nextList = productRedoStack[0];
+    setProductRedoStack((s) => s.slice(1));
+    setProductUndoStack((s) => [...s.slice(-19), products]);
+    setProducts(nextList);
+    toast.success('Redid product change');
   };
 
   const handleToggleSelect = (id: string) => {
@@ -726,6 +829,10 @@ export const BarcodePrinterModule: React.FC<BarcodePrinterModuleProps> = ({
               onToggleSelect={handleToggleSelect}
               onToggleSelectAll={handleToggleSelectAll}
               onGoToPrint={() => setActiveTab('preview')}
+              canUndo={productUndoStack.length > 0}
+              canRedo={productRedoStack.length > 0}
+              onUndo={handleUndoProducts}
+              onRedo={handleRedoProducts}
             />
           )}
 
@@ -757,6 +864,7 @@ export const BarcodePrinterModule: React.FC<BarcodePrinterModuleProps> = ({
               onReprintHistoryBatch={handleReprintHistoryBatch}
               onDeleteHistory={handleDeleteHistory}
               onDeleteProduct={async (id) => handleDeleteProducts([id])}
+              onUpdateProduct={handleUpdateProduct}
               onSelectAllSavedForPrint={(items) => {
                 const ids = new Set(items.map((i) => i._id || i.localId || i.productCode));
                 setProducts((prev) =>

@@ -34,6 +34,8 @@ import {
   Check,
   GripVertical,
   FolderOpen,
+  Edit3,
+  X,
 } from 'lucide-react';
 import {
   BARCODE_FORMATS,
@@ -104,6 +106,8 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
   const [historyPast, setHistoryPast] = useState<BarcodeTemplateData[]>([]);
   const [historyFuture, setHistoryFuture] = useState<BarcodeTemplateData[]>([]);
   const [showTemplateDrawer, setShowTemplateDrawer] = useState<boolean>(false);
+  const [editModalElement, setEditModalElement] = useState<LabelElement | null>(null);
+  const [editModalDraft, setEditModalDraft] = useState<LabelElement | null>(null);
 
   const canvasRef = useRef<HTMLDivElement>(null);
   const dragState = useRef<{
@@ -327,7 +331,7 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
     setSelectedId(id);
   };
 
-  const updateElement = (id: string, patch: Partial<LabelElement>, pushUndo = false) => {
+  const updateElement = (id: string, patch: Partial<LabelElement>, pushUndo = true) => {
     const next: BarcodeTemplateData = {
       ...template,
       elements: template.elements.map((el) => (el.id === id ? { ...el, ...patch } : el)),
@@ -469,12 +473,30 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
     };
   }, [pxPerMm, snapToGrid, template, onChangeTemplate]);
 
-  // Keyboard shortcuts (arrow nudge & delete)
+  // Keyboard shortcuts (Ctrl+Z Undo, Ctrl+Y / Ctrl+Shift+Z Redo, arrow nudge, delete)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!selectedId) return;
       const tag = (e.target as HTMLElement)?.tagName;
-      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      const isInput = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+
+      // Global Undo/Redo inside designer when modal is closed
+      if (!isInput && !editModalElement && (e.ctrlKey || e.metaKey)) {
+        if (e.key.toLowerCase() === 'z' && !e.shiftKey) {
+          e.preventDefault();
+          handleUndo();
+          return;
+        }
+        if (
+          e.key.toLowerCase() === 'y' ||
+          (e.key.toLowerCase() === 'z' && e.shiftKey)
+        ) {
+          e.preventDefault();
+          handleRedo();
+          return;
+        }
+      }
+
+      if (!selectedId || isInput || editModalElement) return;
       const el = template.elements.find((item) => item.id === selectedId);
       if (!el || el.locked) return;
 
@@ -499,6 +521,58 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   });
+
+  const openEditPopup = (el: LabelElement) => {
+    setSelectedId(el.id);
+    setEditModalElement(el);
+    setEditModalDraft({ ...el });
+  };
+
+  const closeEditPopup = () => {
+    setEditModalElement(null);
+    setEditModalDraft(null);
+  };
+
+  const saveEditPopup = () => {
+    if (!editModalElement || !editModalDraft) return;
+    commitTemplate(
+      {
+        ...template,
+        elements: template.elements.map((el) =>
+          el.id === editModalElement.id ? { ...editModalDraft } : el
+        ),
+      },
+      true
+    );
+    closeEditPopup();
+  };
+
+  const toggleDraftBarcodeQr = () => {
+    if (!editModalDraft) return;
+    if (editModalDraft.type === 'barcode') {
+      const size = Math.max(12, Math.min(editModalDraft.width, editModalDraft.height + 6, template.labelHeight - 2));
+      setEditModalDraft({
+        ...editModalDraft,
+        type: 'qrcode',
+        label: 'QR Code',
+        width: round2(size),
+        height: round2(size),
+        qrErrorLevel: editModalDraft.qrErrorLevel || 'M',
+        qrIncludeText: editModalDraft.showValue !== false,
+      });
+    } else if (editModalDraft.type === 'qrcode') {
+      setEditModalDraft({
+        ...editModalDraft,
+        type: 'barcode',
+        label: 'Barcode',
+        barcodeFormat: editModalDraft.barcodeFormat || config.codeGen.format || 'CODE128',
+        width: round2(Math.min(template.labelWidth - 4, Math.max(30, editModalDraft.width * 2))),
+        height: round2(Math.max(11, Math.min(18, editModalDraft.height))),
+        showValue: true,
+        barWidth: 1.6,
+      });
+    }
+  };
 
   // Drop handler from left palette onto canvas
   const handleCanvasDrop = (e: React.DragEvent) => {
@@ -566,24 +640,31 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+          <div className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1">
             <button
               type="button"
               onClick={handleUndo}
               disabled={historyPast.length === 0}
-              title="Undo"
-              className="p-1.5 rounded-md text-slate-600 hover:bg-white disabled:opacity-30 cursor-pointer"
+              title="Undo (Ctrl+Z)"
+              className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 hover:bg-white hover:text-[#0B2830] disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer transition-all"
             >
-              <Undo2 size={14} />
+              <Undo2 size={13} />
+              Undo
+              {historyPast.length > 0 && (
+                <span className="text-[10px] px-1 rounded bg-slate-200 text-slate-700">
+                  {historyPast.length}
+                </span>
+              )}
             </button>
             <button
               type="button"
               onClick={handleRedo}
               disabled={historyFuture.length === 0}
-              title="Redo"
-              className="p-1.5 rounded-md text-slate-600 hover:bg-white disabled:opacity-30 cursor-pointer"
+              title="Redo (Ctrl+Y)"
+              className="px-2.5 py-1 rounded-lg text-xs font-bold text-slate-700 hover:bg-white hover:text-[#0B2830] disabled:opacity-35 inline-flex items-center gap-1 cursor-pointer transition-all"
             >
-              <Redo2 size={14} />
+              <Redo2 size={13} />
+              Redo
             </button>
           </div>
 
@@ -914,6 +995,10 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
                         e.stopPropagation();
                         setSelectedId(el.id);
                       }}
+                      onDoubleClick={(e) => {
+                        e.stopPropagation();
+                        openEditPopup(el);
+                      }}
                       style={{
                         position: 'absolute',
                         left: `${el.x * pxPerMm}px`,
@@ -995,6 +1080,50 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
                         </div>
                       )}
 
+                      {/* Floating quick action toolbar on selected element */}
+                      {isSelected && (
+                        <div
+                          onPointerDown={(e) => e.stopPropagation()}
+                          onClick={(e) => e.stopPropagation()}
+                          className="absolute -top-8 left-0 flex items-center gap-1 bg-[#0B2830] text-white px-1.5 py-1 rounded-lg shadow-xl z-50 whitespace-nowrap"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openEditPopup(el)}
+                            className="px-2 py-0.5 rounded bg-[#00BCD4] hover:bg-[#00ACC1] text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                            title="Edit field in popup"
+                          >
+                            <Edit3 size={10} /> Edit
+                          </button>
+                          {(el.type === 'barcode' || el.type === 'qrcode') && (
+                            <button
+                              type="button"
+                              onClick={() => toggleBarcodeQr(el)}
+                              className="px-1.5 py-0.5 rounded hover:bg-white/15 text-[10px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                              title="Switch Barcode / QR"
+                            >
+                              {el.type === 'barcode' ? <QrCode size={10} /> : <Barcode size={10} />}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={duplicateSelected}
+                            className="p-0.5 rounded hover:bg-white/15 cursor-pointer"
+                            title="Duplicate"
+                          >
+                            <Copy size={10} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={deleteSelected}
+                            className="p-0.5 rounded hover:bg-red-500/80 cursor-pointer"
+                            title="Delete"
+                          >
+                            <Trash2 size={10} />
+                          </button>
+                        </div>
+                      )}
+
                       {/* Resize handle */}
                       {isSelected && !el.locked && (
                         <div
@@ -1021,7 +1150,7 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
               />
               Snap to 0.5mm grid
             </label>
-            <span>Tip: Use Arrow keys to nudge (Shift = 2mm) · Delete key removes selected field</span>
+            <span>Tip: <strong>Double-click</strong> any field to open Edit Popup · <strong>Ctrl+Z</strong> Undo / <strong>Ctrl+Y</strong> Redo</span>
           </div>
         </main>
 
@@ -1098,15 +1227,26 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
                 <h5 className="text-[11px] font-bold text-slate-500 uppercase mb-2">Layers ({template.elements.length})</h5>
                 <div className="space-y-1">
                   {[...sortedElements].reverse().map((el) => (
-                    <button
+                    <div
                       key={el.id}
-                      type="button"
-                      onClick={() => setSelectedId(el.id)}
-                      className="w-full text-left px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-cyan-50 text-xs font-semibold text-slate-700 flex items-center justify-between cursor-pointer"
+                      className="w-full px-2.5 py-1.5 rounded-lg bg-slate-50 hover:bg-cyan-50 text-xs font-semibold text-slate-700 flex items-center justify-between gap-2"
                     >
-                      <span className="truncate">{el.label}</span>
-                      <span className="text-[10px] text-slate-400 uppercase">{el.type}</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedId(el.id)}
+                        className="truncate flex-1 text-left cursor-pointer"
+                      >
+                        {el.label}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditPopup(el)}
+                        className="p-1 rounded bg-white border border-slate-200 text-[#0B2830] hover:border-[#00BCD4] cursor-pointer"
+                        title="Edit field"
+                      >
+                        <Edit3 size={11} />
+                      </button>
+                    </div>
                   ))}
                 </div>
               </div>
@@ -1122,7 +1262,15 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={() => updateElement(selectedElement.id, { locked: !selectedElement.locked })}
+                    onClick={() => openEditPopup(selectedElement)}
+                    title="Open Edit Popup"
+                    className="px-2 py-1 rounded-lg bg-[#00BCD4] hover:bg-[#00ACC1] text-white text-[10px] font-bold inline-flex items-center gap-1 cursor-pointer"
+                  >
+                    <Edit3 size={11} /> Edit
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updateElement(selectedElement.id, { locked: !selectedElement.locked }, true)}
                     title={selectedElement.locked ? 'Unlock' : 'Lock'}
                     className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 cursor-pointer"
                   >
@@ -1512,6 +1660,423 @@ export const BarcodeLabelCanvas: React.FC<BarcodeLabelCanvasProps> = ({
           )}
         </aside>
       </div>
+
+      {/* Clean Edit Field Popup Modal */}
+      {editModalElement && editModalDraft && (
+        <div
+          className="fixed inset-0 z-[1000] bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={closeEditPopup}
+        >
+          <div
+            className="bg-white w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[90vh]"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header */}
+            <div className="bg-[#0B2830] text-white px-6 py-4 flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-base font-bold leading-tight">
+                  Edit Field — {editModalDraft.label}
+                </h3>
+                <p className="text-[11px] text-cyan-100/80 uppercase tracking-wider mt-0.5">
+                  {editModalDraft.type}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditPopup}
+                className="p-1.5 rounded-lg hover:bg-white/10 text-white/80 hover:text-white cursor-pointer"
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {/* Body */}
+            <div className="p-6 overflow-y-auto space-y-4">
+              {/* Mini live preview */}
+              <div className="bg-slate-100 rounded-2xl border border-dashed border-slate-300 p-4 flex items-center justify-center min-h-[82px]">
+                {editModalDraft.type === 'barcode' ? (
+                  <div className="w-56 h-16 bg-white p-1.5 rounded-lg shadow-sm border border-slate-200">
+                    <BarcodeElementView
+                      value={resolveElementValue(editModalDraft, previewProduct, config.storeNameLabel, config.currencySymbol) || previewProduct.productCode}
+                      format={editModalDraft.barcodeFormat || config.codeGen.format}
+                      showValue={editModalDraft.showValue}
+                      lineColor={editModalDraft.color || '#000000'}
+                      background={editModalDraft.backgroundColor || '#FFFFFF'}
+                      barWidth={editModalDraft.barWidth}
+                      fontSize={editModalDraft.fontSize}
+                    />
+                  </div>
+                ) : editModalDraft.type === 'qrcode' ? (
+                  <div className="w-24 h-24 bg-white p-1.5 rounded-lg shadow-sm border border-slate-200">
+                    <QrElementView
+                      value={resolveElementValue(editModalDraft, previewProduct, config.storeNameLabel, config.currencySymbol) || previewProduct.productCode}
+                      color={editModalDraft.color || '#000000'}
+                      background={editModalDraft.backgroundColor || '#FFFFFF'}
+                      errorLevel={editModalDraft.qrErrorLevel}
+                      includeText={editModalDraft.qrIncludeText}
+                      fontSize={editModalDraft.fontSize}
+                    />
+                  </div>
+                ) : (
+                  <div
+                    className="px-4 py-2 rounded-lg border border-slate-200 shadow-sm max-w-full truncate"
+                    style={{
+                      backgroundColor: editModalDraft.backgroundColor && editModalDraft.backgroundColor !== 'transparent' ? editModalDraft.backgroundColor : '#FFFFFF',
+                      color: editModalDraft.color || '#0F172A',
+                      fontFamily: editModalDraft.fontFamily || 'Inter, Arial, sans-serif',
+                      fontSize: `${Math.max(11, Math.min(28, (editModalDraft.fontSize || 10) * 1.5))}px`,
+                      fontWeight: editModalDraft.fontWeight === 'bold' ? 700 : editModalDraft.fontWeight === 'semibold' ? 600 : 400,
+                      fontStyle: editModalDraft.fontStyle || 'normal',
+                      textDecoration: editModalDraft.strikethrough ? 'line-through' : 'none',
+                    }}
+                  >
+                    {resolveElementValue(editModalDraft, previewProduct, config.storeNameLabel, config.currencySymbol) || editModalDraft.label}
+                  </div>
+                )}
+              </div>
+
+              {/* Label name */}
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">Field Label</label>
+                <input
+                  type="text"
+                  value={editModalDraft.label}
+                  onChange={(e) => setEditModalDraft({ ...editModalDraft, label: e.target.value })}
+                  className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/40 focus:border-[#00BCD4]"
+                />
+              </div>
+
+              {/* Barcode / QR switcher */}
+              {(editModalDraft.type === 'barcode' || editModalDraft.type === 'qrcode') && (
+                <div className="space-y-3">
+                  <button
+                    type="button"
+                    onClick={toggleDraftBarcodeQr}
+                    className="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-[#0B2830] to-[#134E5E] text-white text-xs font-bold flex items-center justify-center gap-2 cursor-pointer"
+                  >
+                    {editModalDraft.type === 'barcode' ? (
+                      <>
+                        <QrCode size={15} className="text-[#00BCD4]" />
+                        Switch Barcode → QR Code
+                      </>
+                    ) : (
+                      <>
+                        <Barcode size={15} className="text-[#00BCD4]" />
+                        Switch QR Code → Barcode
+                      </>
+                    )}
+                  </button>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Encoded Field</label>
+                      <select
+                        value={editModalDraft.fieldKey || 'productCode'}
+                        onChange={(e) => setEditModalDraft({ ...editModalDraft, fieldKey: e.target.value })}
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+                      >
+                        <option value="productCode">Product Code / SKU</option>
+                        <option value="productName">Product Name</option>
+                        <option value="price">Price</option>
+                        {(config.customColumns || []).map((c) => (
+                          <option key={c.key} value={c.key}>{c.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {editModalDraft.type === 'barcode' ? (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">Barcode Format</label>
+                        <select
+                          value={editModalDraft.barcodeFormat || 'CODE128'}
+                          onChange={(e) =>
+                            setEditModalDraft({ ...editModalDraft, barcodeFormat: e.target.value as BarcodeFormat })
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+                        >
+                          {BARCODE_FORMATS.map((f) => (
+                            <option key={f.value} value={f.value}>{f.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 mb-1">QR Error Correction</label>
+                        <select
+                          value={editModalDraft.qrErrorLevel || 'M'}
+                          onChange={(e) =>
+                            setEditModalDraft({
+                              ...editModalDraft,
+                              qrErrorLevel: e.target.value as 'L' | 'M' | 'Q' | 'H',
+                            })
+                          }
+                          className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+                        >
+                          <option value="L">L (7% — Simple)</option>
+                          <option value="M">M (15% — Standard)</option>
+                          <option value="Q">Q (25% — Dense)</option>
+                          <option value="H">H (30% — High)</option>
+                        </select>
+                      </div>
+                    )}
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={
+                        editModalDraft.type === 'barcode'
+                          ? editModalDraft.showValue !== false
+                          : Boolean(editModalDraft.qrIncludeText)
+                      }
+                      onChange={(e) =>
+                        setEditModalDraft(
+                          editModalDraft.type === 'barcode'
+                            ? { ...editModalDraft, showValue: e.target.checked }
+                            : { ...editModalDraft, qrIncludeText: e.target.checked }
+                        )
+                      }
+                      className="rounded border-slate-300 text-[#00BCD4]"
+                    />
+                    {editModalDraft.type === 'barcode'
+                      ? 'Show product code numbers under barcode'
+                      : 'Show product code text under QR code'}
+                  </label>
+                </div>
+              )}
+
+              {/* Text / Field settings */}
+              {['text', 'storeName', 'field', 'price', 'mrp'].includes(editModalDraft.type) && (
+                <div className="space-y-3">
+                  {(editModalDraft.type === 'text' || editModalDraft.type === 'storeName') && (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Display Text</label>
+                      <input
+                        type="text"
+                        autoFocus
+                        value={editModalDraft.staticText || ''}
+                        onChange={(e) =>
+                          setEditModalDraft({ ...editModalDraft, staticText: e.target.value })
+                        }
+                        className="w-full px-3.5 py-2 rounded-xl border border-slate-300 text-sm font-medium"
+                      />
+                    </div>
+                  )}
+
+                  {editModalDraft.type === 'field' && (
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Bound Product Field</label>
+                      <select
+                        value={editModalDraft.fieldKey || 'productName'}
+                        onChange={(e) =>
+                          setEditModalDraft({ ...editModalDraft, fieldKey: e.target.value })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold bg-white"
+                      >
+                        <option value="productName">Product Name</option>
+                        <option value="productCode">Product Code / SKU</option>
+                        <option value="price">Price</option>
+                        <option value="mrp">MRP</option>
+                        <option value="storeName">Store Name</option>
+                        {(config.customColumns || []).map((c) => (
+                          <option key={c.key} value={c.key}>{c.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Prefix</label>
+                      <input
+                        type="text"
+                        value={editModalDraft.prefix || ''}
+                        onChange={(e) => setEditModalDraft({ ...editModalDraft, prefix: e.target.value })}
+                        placeholder="e.g. Price: "
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Suffix</label>
+                      <input
+                        type="text"
+                        value={editModalDraft.suffix || ''}
+                        onChange={(e) => setEditModalDraft({ ...editModalDraft, suffix: e.target.value })}
+                        placeholder="e.g. /-"
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Font</label>
+                      <select
+                        value={editModalDraft.fontFamily || 'Inter, Arial, sans-serif'}
+                        onChange={(e) =>
+                          setEditModalDraft({ ...editModalDraft, fontFamily: e.target.value })
+                        }
+                        className="w-full px-2.5 py-2 rounded-xl border border-slate-300 text-xs font-semibold bg-white"
+                      >
+                        {FONT_FAMILIES.map((ff) => (
+                          <option key={ff.value} value={ff.value}>{ff.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Font Size (pt)</label>
+                      <input
+                        type="number"
+                        min={4}
+                        max={36}
+                        step={0.5}
+                        value={editModalDraft.fontSize || 8}
+                        onChange={(e) =>
+                          setEditModalDraft({
+                            ...editModalDraft,
+                            fontSize: Math.max(4, Number(e.target.value) || 8),
+                          })
+                        }
+                        className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
+                      />
+                    </div>
+                    <div className="col-span-2 sm:col-span-1">
+                      <label className="block text-xs font-bold text-slate-700 mb-1">Style & Align</label>
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditModalDraft({
+                              ...editModalDraft,
+                              fontWeight: editModalDraft.fontWeight === 'bold' ? 'normal' : 'bold',
+                            })
+                          }
+                          className={`p-2 rounded-lg border cursor-pointer ${
+                            editModalDraft.fontWeight === 'bold'
+                              ? 'bg-[#0B2830] text-white border-[#0B2830]'
+                              : 'border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <Bold size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditModalDraft({
+                              ...editModalDraft,
+                              fontStyle: editModalDraft.fontStyle === 'italic' ? 'normal' : 'italic',
+                            })
+                          }
+                          className={`p-2 rounded-lg border cursor-pointer ${
+                            editModalDraft.fontStyle === 'italic'
+                              ? 'bg-[#0B2830] text-white border-[#0B2830]'
+                              : 'border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <Italic size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEditModalDraft({
+                              ...editModalDraft,
+                              strikethrough: !editModalDraft.strikethrough,
+                            })
+                          }
+                          className={`p-2 rounded-lg border cursor-pointer ${
+                            editModalDraft.strikethrough
+                              ? 'bg-[#0B2830] text-white border-[#0B2830]'
+                              : 'border-slate-200 text-slate-600'
+                          }`}
+                        >
+                          <Strikethrough size={13} />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {/* Position, Size & Colors */}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+                {(['x', 'y', 'width', 'height'] as const).map((k) => (
+                  <div key={k}>
+                    <label className="block text-[11px] font-bold text-slate-600 mb-1 uppercase">
+                      {k === 'x' ? 'X (mm)' : k === 'y' ? 'Y (mm)' : k === 'width' ? 'Width (mm)' : 'Height (mm)'}
+                    </label>
+                    <input
+                      type="number"
+                      step={0.5}
+                      value={editModalDraft[k]}
+                      onChange={(e) =>
+                        setEditModalDraft({ ...editModalDraft, [k]: round2(Number(e.target.value) || 0) })
+                      }
+                      className="w-full px-3 py-1.5 rounded-xl border border-slate-300 text-xs font-bold"
+                    />
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">
+                    {editModalDraft.type === 'rect' ? 'Border Color' : 'Text / Code Color'}
+                  </label>
+                  <input
+                    type="color"
+                    value={
+                      editModalDraft.type === 'rect'
+                        ? editModalDraft.borderColor || '#0F172A'
+                        : editModalDraft.color || '#0F172A'
+                    }
+                    onChange={(e) =>
+                      setEditModalDraft(
+                        editModalDraft.type === 'rect'
+                          ? { ...editModalDraft, borderColor: e.target.value }
+                          : { ...editModalDraft, color: e.target.value }
+                      )
+                    }
+                    className="w-full h-9 rounded-xl border border-slate-300 cursor-pointer"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 mb-1">Background Color</label>
+                  <input
+                    type="color"
+                    value={
+                      editModalDraft.backgroundColor && editModalDraft.backgroundColor !== 'transparent'
+                        ? editModalDraft.backgroundColor
+                        : '#FFFFFF'
+                    }
+                    onChange={(e) =>
+                      setEditModalDraft({ ...editModalDraft, backgroundColor: e.target.value })
+                    }
+                    className="w-full h-9 rounded-xl border border-slate-300 cursor-pointer"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Footer */}
+            <div className="bg-slate-50 border-t border-slate-200 px-6 py-4 flex items-center justify-end gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={closeEditPopup}
+                className="px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-sm font-semibold text-slate-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={saveEditPopup}
+                className="px-5 py-2 rounded-xl bg-[#FF5722] hover:bg-[#EA580C] text-white text-sm font-bold inline-flex items-center gap-1.5 shadow-md cursor-pointer"
+              >
+                <Check size={15} />
+                Apply Changes
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
