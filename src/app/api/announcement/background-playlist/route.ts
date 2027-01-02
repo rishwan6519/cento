@@ -37,6 +37,21 @@ const normalizeTimeToHHMM = (timeStr?: string | null): string | null => {
   return trimmed;
 };
 
+const parseTimeToMinutes = (timeStr: string): number | null => {
+  const parts = timeStr.split(':');
+  if (parts.length < 2) return null;
+  const h = parseInt(parts[0], 10);
+  const m = parseInt(parts[1], 10);
+  if (!Number.isFinite(h) || !Number.isFinite(m) || h < 0 || h > 24 || m < 0 || m > 59) return null;
+  return h * 60 + m;
+};
+
+const formatMinutesToHHMM = (totalMinutes: number): string => {
+  const h = Math.floor(totalMinutes / 60);
+  const m = totalMinutes % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+};
+
 const isDayMatching = (daysOfWeek: any, todayWeekDay: string): boolean => {
   if (!Array.isArray(daysOfWeek) || daysOfWeek.length === 0) return true;
   const shortDays: Record<string, string> = {
@@ -208,7 +223,7 @@ export async function GET(req: NextRequest) {
       .lean();
 
     let maxUpdatedMs = userUpdatedMs;
-    const schedules: any[] = [];
+    const rawWindows: any[] = [];
 
     for (const playlist of playlists) {
       const pUpdated = playlist.updatedAt ? new Date(playlist.updatedAt).getTime() : 0;
@@ -225,16 +240,9 @@ export async function GET(req: NextRequest) {
       const startTime = normalizeTimeToHHMM(schedule.startTime);
       const endTime = normalizeTimeToHHMM(schedule.endTime);
 
-      let isActiveNow = false;
-      if (!startTime && !endTime) {
-        isActiveNow = true;
-      } else if (startTime && !endTime) {
-        isActiveNow = currentTimeShort >= startTime;
-      } else if (!startTime && endTime) {
-        isActiveNow = currentTimeShort < endTime;
-      } else if (startTime && endTime) {
-        isActiveNow = currentTimeShort >= startTime && currentTimeShort < endTime;
-      }
+      const startMin = startTime ? parseTimeToMinutes(startTime) : 0;
+      const endMin = endTime ? parseTimeToMinutes(endTime) : 24 * 60;
+      if (startMin === null || endMin === null || endMin <= startMin) continue;
 
       const formattedAnnouncements = (playlist.announcements || [])
         .filter((ann: any) => Boolean(ann?.file))
@@ -248,24 +256,91 @@ export async function GET(req: NextRequest) {
             path: resolvedPath,
             maxVolume: typeof ann.maxVolume === 'number' ? ann.maxVolume : 100,
             delay: typeof ann.delay === 'number' ? ann.delay : 0,
+            sourcePlaylistId: playlist._id.toString(),
+            sourcePlaylistName: playlist.name,
           };
         });
 
       if (formattedAnnouncements.length === 0) continue;
 
-      schedules.push({
+      rawWindows.push({
         playlistId: playlist._id.toString(),
         name: playlist.name,
         type: playlist.type || 'announcement',
-        startTime,
-        endTime,
+        startMin,
+        endMin,
         startDate: normStart,
         endDate: normEnd,
         daysOfWeek: Array.isArray(schedule.daysOfWeek) ? schedule.daysOfWeek : [],
-        isActiveNow,
         announcements: formattedAnnouncements,
       });
     }
+
+    // Split overlapping time windows into non-overlapping slots and merge announcements during overlaps
+    // Example: A (09:00-12:00) + B (10:00-12:00) => 09:00-10:00 (A), 10:00-12:00 (A + B)
+    const nowMinutes = parseTimeToMinutes(currentTimeShort) ?? 0;
+    const boundarySet = new Set<number>();
+    for (const w of rawWindows) {
+      boundarySet.add(w.startMin);
+      boundarySet.add(w.endMin);
+    }
+    const sortedBoundaries = Array.from(boundarySet).sort((a, b) => a - b);
+
+    const splitSlots: any[] = [];
+    for (let i = 0; i < sortedBoundaries.length - 1; i++) {
+      const slotStart = sortedBoundaries[i];
+      const slotEnd = sortedBoundaries[i + 1];
+      if (slotEnd <= slotStart) continue;
+
+      const matching = rawWindows.filter((w) => w.startMin <= slotStart && w.endMin >= slotEnd);
+      if (matching.length === 0) continue;
+
+      const mergedAnnouncements: any[] = [];
+      let order = 1;
+      for (const m of matching) {
+        for (const ann of m.announcements) {
+          mergedAnnouncements.push({
+            ...ann,
+            displayOrder: order++,
+          });
+        }
+      }
+
+      const playlistIds = matching.map((m) => m.playlistId);
+      const playlistNames = matching.map((m) => m.name);
+      const matchKey = [...playlistIds].sort().join(',');
+
+      splitSlots.push({
+        _matchKey: matchKey,
+        _startMin: slotStart,
+        _endMin: slotEnd,
+        playlistId: matching.length === 1 ? matching[0].playlistId : playlistIds.join('_'),
+        playlistIds,
+        name: playlistNames.join(' + '),
+        names: playlistNames,
+        isCombined: matching.length > 1,
+        type: matching.length === 1 ? matching[0].type : 'combined',
+        startTime: formatMinutesToHHMM(slotStart),
+        endTime: formatMinutesToHHMM(slotEnd),
+        isActiveNow: nowMinutes >= slotStart && nowMinutes < slotEnd,
+        announcements: mergedAnnouncements,
+      });
+    }
+
+    // Merge consecutive slots with identical active playlist sets
+    const schedules: any[] = [];
+    for (const slot of splitSlots) {
+      const prev = schedules[schedules.length - 1];
+      if (prev && prev._matchKey === slot._matchKey && prev._endMin === slot._startMin) {
+        prev._endMin = slot._endMin;
+        prev.endTime = slot.endTime;
+        prev.isActiveNow = nowMinutes >= prev._startMin && nowMinutes < prev._endMin;
+      } else {
+        schedules.push(slot);
+      }
+    }
+
+    const cleanSchedules = schedules.map(({ _matchKey, _startMin, _endMin, ...rest }) => rest);
 
     const versionId = `${mode}_${afterSongsCount}_${inBetweenCount}_${maxUpdatedMs}`;
 
@@ -280,7 +355,7 @@ export async function GET(req: NextRequest) {
         timeZone,
         serverDate: todayStr,
         serverTime: currentTimeFull,
-        schedules,
+        schedules: cleanSchedules,
       },
       { status: 200 }
     );

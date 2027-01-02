@@ -48,12 +48,14 @@ export async function POST(req: NextRequest) {
     // 1. Conflict Check Logic
     const newPlaylists = await AnnouncementPlaylist.find({ _id: { $in: announcementPlaylistIds } });
     
-    // Check against existing announcements for this device
+    // Check against existing announcements for this device (skip conflict check when either playlist is background mode)
     const existingAnnConnection = await AnnouncementConnection.findOne({ deviceId }).populate('announcementPlaylistIds');
     if (existingAnnConnection) {
         for (const newP of newPlaylists) {
+            if (newP.playbackMode === 'background') continue;
             for (const existingP of (existingAnnConnection.announcementPlaylistIds || []) as any[]) {
                 if (newP._id.toString() === existingP._id.toString()) continue;
+                if (existingP.playbackMode === 'background') continue;
                 if (newP.schedule?.scheduleType === 'hourly' || existingP.schedule?.scheduleType === 'hourly') continue;
                 if (isTimeOverlapping(newP.schedule as any, existingP.schedule as any)) {
                     return NextResponse.json({
@@ -65,10 +67,11 @@ export async function POST(req: NextRequest) {
         }
     }
 
-    // Check against existing regular playlists for this device
+    // Check against existing regular playlists for this device (background announcements do not conflict with music playlists)
     const existingPlaylistConnection = await DevicePlaylist.findOne({ deviceId }).populate('playlistIds');
     if (existingPlaylistConnection) {
         for (const newP of newPlaylists) {
+            if (newP.playbackMode === 'background') continue;
             if (newP.schedule?.scheduleType === 'hourly') continue;
             for (const existingP of (existingPlaylistConnection.playlistIds || []) as any[]) {
                 if (isTimeOverlapping(newP.schedule as any, existingP as any)) {

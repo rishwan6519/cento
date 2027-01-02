@@ -42,9 +42,10 @@ export async function POST(req: NextRequest) {
           _id: { $in: existing.announcementPlaylistIds }
         });
 
-        // Check for overlaps
+        // Check for overlaps (skip conflict check when either playlist is background mode)
         for (const ep of existingPlaylists) {
           if (ep._id.toString() === announcementPlaylistId.toString()) continue;
+          if (newPlaylist.playbackMode === 'background' || ep.playbackMode === 'background') continue;
 
           // Check Date Overlap
           const ns = newPlaylist.schedule?.startDate;
