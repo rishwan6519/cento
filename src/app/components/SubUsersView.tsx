@@ -24,6 +24,7 @@ export default function SubUsersView({
     { id: "mediaLibrary", label: "Media Library" },
     { id: "timelineSchedules", label: "Timelines & Schedules" },
     { id: "videoTemplate", label: "Video Templates" },
+    { id: "barcodePrinter", label: "Barcode Printer" },
     { id: "auditLogs", label: "Audit Logs" },
     { id: "offerNotification", label: "Offer Notification" },
     { id: "fallDetectionNotification", label: "Fall Detection Notification" }
@@ -33,6 +34,7 @@ export default function SubUsersView({
     { id: "stores", label: "Store Management" },
     { id: "users", label: "User Management" },
     { id: "video_template", label: "Video Template" },
+    { id: "barcode_printer", label: "Barcode Printer" },
     { id: "audit_logs", label: "Audit Logs" }
   ];
 

@@ -23,7 +23,7 @@ import {
   FaFolderOpen,
   FaCog,
 } from "react-icons/fa";
-import { MdCampaign, MdComputer } from "react-icons/md";
+import { MdCampaign, MdComputer, MdQrCode2 } from "react-icons/md";
 import { BsMusicNoteList } from "react-icons/bs";
 
 import MediaManagementOverview from "./MediaManagementOverview";
@@ -45,6 +45,7 @@ import SettingsView from "./SettingsView";
 import TemplateEditorView from "./TemplateEditorView";
 import SocialSchedulerView from "./SocialSchedulerView";
 import OffersAdsPanel from "@/components/SocialBoost/OffersAdsPanel";
+import BarcodePrinterModule from "@/components/BarcodePrinter/BarcodePrinterModule";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 export type ViewKey =
@@ -69,7 +70,8 @@ export type ViewKey =
   | "settings"
   | "templateEditor"
   | "socialScheduler"
-  | "offersAds";
+  | "offersAds"
+  | "barcodePrinter";
 
 interface OfflineDevice {
   id: string;
@@ -295,6 +297,17 @@ const Sidebar: React.FC<SidebarProps> = ({
             <span className="store-nav-item__icon" style={{ fontSize: "1.05rem" }}>🚀</span>
             <span>Offers &amp; Boost Ads</span>
           </button>
+
+          {/* Barcode Printer */}
+          {hasPermission("barcodePrinter") && (
+            <button
+              className={`store-nav-item ${isActive("barcodePrinter") ? "store-nav-item--active" : ""}`}
+              onClick={() => onNavigate("barcodePrinter")}
+            >
+              <MdQrCode2 className="store-nav-item__icon" size={18} />
+              <span>Barcode Printer</span>
+            </button>
+          )}
 
           {!isSubUser && (
             <button
@@ -695,7 +708,8 @@ export default function StoreUserPage() {
       view === "timelineSchedules" ||
       view === "templateEditor" ||
       view === "socialScheduler" ||
-      view === "offersAds"
+      view === "offersAds" ||
+      view === "barcodePrinter"
     ) {
       setEditingPlaylist(null);
     }
@@ -811,6 +825,8 @@ export default function StoreUserPage() {
         return <SocialSchedulerView onNavigate={handleNavigate} initialTemplateId={socialTemplateId} storeUserId={userData?._id} />;
       case "offersAds":
         return <OffersAdsPanel mode="store" userId={userData?._id} userRole={userData?.role || "store"} storeName={userData?.storeName || userName} />;
+      case "barcodePrinter":
+        return <BarcodePrinterModule mode="store" userData={userData} storeName={userData?.storeName || userName} />;
       default:
         return (
           <div className="store-placeholder">

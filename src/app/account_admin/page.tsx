@@ -38,7 +38,8 @@ import {
   WifiOff,
   MonitorPlay,
   Film,
-  Rocket
+  Rocket,
+  QrCode
 } from "lucide-react";
 import CreateAnnouncementWizard from "../components/CreateAnnouncementWizard";
 import StoreAnnouncementSettings from "@/components/Announcement/StoreAnnouncementSettings";
@@ -53,6 +54,7 @@ import TemplateEditorView from "../store_user/TemplateEditorView";
 import ViewAllCampaigns from "../store_user/ViewAllCampaigns";
 import CreateMediaPlaylist from "../store_user/CreateMediaPlaylist";
 import TimelineSchedulesView from "../store_user/TimelineSchedulesView";
+import BarcodePrinterModule from "@/components/BarcodePrinter/BarcodePrinterModule";
 
 // --- Sub-components for different views ---
 
@@ -2315,6 +2317,7 @@ export default function AccountAdminDashboard() {
         ...(isSubUser ? [] : [{ id: "sub_users", label: "Store Staff", icon: Users }])
       ]
     },
+    { id: "barcode_printer", label: "Barcode Printer", icon: QrCode, perm: "barcode_printer" },
     { id: "audit_logs", label: "Audit Logs", icon: ListIcon, perm: "audit_logs" },
     { id: "profile", label: "Profile", icon: User, perm: null },
     { id: "support", label: "Support", icon: HeadphonesIcon, perm: null },
@@ -2424,6 +2427,7 @@ export default function AccountAdminDashboard() {
       case "media_library": return <MediaLibraryView storeUserId={userData?._id} />;
       case "social_scheduler": return <SocialSchedulerView onNavigate={handleNavigate} storeUserId={userData?._id} />;
       case "offers_ads": return <OffersAdsPanel mode="admin" userId={userData?._id} userRole={userData?.role || "account_admin"} />;
+      case "barcode_printer": return <BarcodePrinterModule mode="central" userData={userData} />;
       case "templateEditor": return <TemplateEditorView onNavigate={handleNavigate} initialTemplateId={editorTemplateId} initialRatio={editorRatio} key={editorTemplateId || "account_admin_editor"} />;
       case "audit_logs": return <AuditLogsView userId={userData?._id} />;
       case "profile": return <ProfileView userData={userData} />;
