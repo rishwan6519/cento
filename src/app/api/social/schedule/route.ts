@@ -2,12 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import mongoose from 'mongoose';
 import { connectToDatabase } from '@/lib/db';
 import SocialPost from '@/models/SocialPost';
+import Offer from '@/models/Offer';
 import { existsSync } from 'fs';
 import { join } from 'path';
 import { runFfmpegCommand } from '@/lib/videoRenderer/ffmpegEngine';
 import MediaItemModel from '@/models/MediaItems';
 import VideoTemplate from '@/models/VideoTemplate';
 import User from '@/models/User';
+import { generateUniqueOfferId } from '@/lib/generateOfferId';
+import { formatMetaError, syncOfferMetaPost } from '@/lib/meta/metaGraph';
 
 export const dynamic = 'force-dynamic';
 
@@ -149,13 +152,13 @@ async function publishToFacebookLive(pageId: string, accessToken: string, videoU
 
     // 1. Try initial post with targetId
     let data = await postToFb(targetId, tokenToUse);
-    if (data.id) return { success: true, postId: data.id };
+    if (data.id) return { success: true, postId: String(data.post_id || data.id), metaError: null, raw: data };
 
     // 2. If failed due to "global id" or code 100/200, try posting directly to /me/videos (or /me/feed)
     if (!data.id && (data.error?.message?.includes('global id') || data.error?.code === 100 || data.error?.code === 200 || data.error?.message?.includes('permission'))) {
       console.warn(`[Facebook Live] Post to ${targetId} returned: ${data.error?.message}. Trying /me endpoint fallback...`);
       const meData = await postToFb('me', tokenToUse);
-      if (meData.id) return { success: true, postId: meData.id };
+      if (meData.id) return { success: true, postId: String(meData.post_id || meData.id), metaError: null, raw: meData };
 
       // 3. Try auto-resolving Page Access Token from /me/accounts
       try {
@@ -168,9 +171,10 @@ async function publishToFacebookLive(pageId: string, accessToken: string, videoU
             targetId = matched.id;
             console.log(`[Facebook Live] Resolved Page Token for ${matched.name} (${matched.id}). Retrying post...`);
             const retryTarget = await postToFb(targetId, tokenToUse);
-            if (retryTarget.id) return { success: true, postId: retryTarget.id };
+            if (retryTarget.id) return { success: true, postId: String(retryTarget.post_id || retryTarget.id), metaError: null, raw: retryTarget };
             const retryMe = await postToFb('me', tokenToUse);
-            if (retryMe.id) return { success: true, postId: retryMe.id };
+            if (retryMe.id) return { success: true, postId: String(retryMe.post_id || retryMe.id), metaError: null, raw: retryMe };
+            data = retryTarget;
           }
         }
       } catch {}
@@ -180,14 +184,17 @@ async function publishToFacebookLive(pageId: string, accessToken: string, videoU
       if (resolved && resolved !== tokenToUse) {
         tokenToUse = resolved;
         const retryResolved = await postToFb(targetId, tokenToUse);
-        if (retryResolved.id) return { success: true, postId: retryResolved.id };
+        if (retryResolved.id) return { success: true, postId: String(retryResolved.post_id || retryResolved.id), metaError: null, raw: retryResolved };
+        data = retryResolved;
       }
     }
 
-    if (data.id) return { success: true, postId: data.id };
-    return { success: false, error: data.error?.message || JSON.stringify(data) };
+    if (data.id) return { success: true, postId: String(data.post_id || data.id), metaError: null, raw: data };
+    const metaError = formatMetaError(data, 'facebook_publish');
+    return { success: false, postId: null, error: metaError.message, metaError, raw: data };
   } catch (err: any) {
-    return { success: false, error: err.message };
+    const metaError = formatMetaError(err.message, 'facebook_publish_exception');
+    return { success: false, postId: null, error: metaError.message, metaError };
   }
 }
 
@@ -331,7 +338,8 @@ async function publishToInstagramLive(igUserId: string, accessToken: string, vid
     });
     const containerData = await containerRes.json();
     if (!containerData.id) {
-      return { success: false, error: containerData.error?.message || JSON.stringify(containerData) };
+      const metaError = formatMetaError(containerData, 'instagram_create_container', containerRes.status);
+      return { success: false, postId: null, error: metaError.message, metaError, raw: containerData };
     }
 
     const creationId = containerData.id;
@@ -363,17 +371,23 @@ async function publishToInstagramLive(igUserId: string, accessToken: string, vid
           break;
         }
       } else if (stData.status_code === 'ERROR') {
-        return { success: false, error: stData.status || 'Instagram video encoding failed' };
+        const metaError = formatMetaError(stData.status || stData, 'instagram_media_encoding', stRes.status);
+        return { success: false, postId: null, error: metaError.message, metaError, raw: stData };
       }
     }
 
     if (published && publishData?.id) {
-      return { success: true, postId: publishData.id };
+      return { success: true, postId: String(publishData.id), metaError: null, raw: publishData };
     } else {
-      return { success: false, error: publishData?.error?.message || `Instagram video is still processing (${lastStatus})` };
+      const metaError = formatMetaError(
+        publishData || `Instagram video is still processing (${lastStatus})`,
+        'instagram_media_publish'
+      );
+      return { success: false, postId: null, error: metaError.message, metaError, raw: publishData };
     }
   } catch (err: any) {
-    return { success: false, error: err.message };
+    const metaError = formatMetaError(err.message, 'instagram_publish_exception');
+    return { success: false, postId: null, error: metaError.message, metaError };
   }
 }
 
@@ -540,6 +554,38 @@ export async function POST(req: NextRequest) {
           }
         : calculateScheduleTiming(startDate, explicitScheduledAt);
 
+    // Ensure a unique Offer ID exists on our side and link/create Offer doc
+    let resolvedOfferId = offerId ? String(offerId).trim() : '';
+    let linkedOfferDoc: any = null;
+    if (resolvedOfferId) {
+      const offerQuery = mongoose.Types.ObjectId.isValid(resolvedOfferId)
+        ? { $or: [{ _id: resolvedOfferId }, { offerId: resolvedOfferId }] }
+        : { offerId: resolvedOfferId };
+      linkedOfferDoc = await Offer.findOne(offerQuery).lean().catch(() => null);
+      if (linkedOfferDoc?.offerId) resolvedOfferId = linkedOfferDoc.offerId;
+    } else {
+      resolvedOfferId = await generateUniqueOfferId();
+    }
+
+    if (!linkedOfferDoc) {
+      try {
+        const offerStart = startDate ? new Date(startDate) : new Date();
+        const offerEnd = body.endDate ? new Date(body.endDate) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        linkedOfferDoc = await Offer.create({
+          storeUserId: validUserObjId,
+          offerId: resolvedOfferId,
+          offerName: String(body.offerName || caption || message || `Offer ${resolvedOfferId}`).trim().slice(0, 120),
+          offerDescription: String(body.offerDescription || caption || message || 'Promotional Offer').trim(),
+          tagline: body.tagline ? String(body.tagline).trim() : undefined,
+          startDate: isNaN(offerStart.getTime()) ? new Date() : offerStart,
+          endDate: isNaN(offerEnd.getTime()) ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) : offerEnd,
+          isActive: true,
+        });
+      } catch (offerErr) {
+        console.warn('[POST /api/social/schedule] Offer auto-create warning:', offerErr);
+      }
+    }
+
     const createdPosts: any[] = [];
 
     // Schedule / Publish for Facebook
@@ -554,6 +600,10 @@ export async function POST(req: NextRequest) {
         fbLiveResult = await publishToFacebookLive(fbTargetId, fbAccessToken, resolved169VideoUrl, fbMessage);
       }
 
+      const fbMetaPostId = fbLiveResult?.success && fbLiveResult?.postId ? String(fbLiveResult.postId) : null;
+      const fbStatus = timing.isInstant ? (fbMetaPostId ? 'published' : 'failed') : timing.status;
+      const fbPublishedAt = timing.isInstant && fbMetaPostId ? new Date() : null;
+
       const fbPost = await SocialPost.create({
         storeUserId: validUserObjId,
         channel: 'facebook',
@@ -561,27 +611,44 @@ export async function POST(req: NextRequest) {
         mediaType: resolved169VideoUrl ? 'video' : 'none',
         mediaUrl: resolved169VideoUrl,
         templateId: templateId ? String(templateId) : '',
+        offerId: resolvedOfferId,
+        offerRef: linkedOfferDoc?._id || null,
         publishMode: timing.publishMode,
         scheduledAt: timing.scheduledAt,
         timezone,
-        status: timing.isInstant ? (fbLiveResult?.success ? 'published' : 'failed') : timing.status,
-        publishedAt: timing.isInstant && fbLiveResult?.success ? new Date() : null,
-        externalPostId: fbLiveResult?.postId || (timing.isInstant ? `fb_${Date.now()}` : null),
+        status: fbStatus,
+        publishedAt: fbPublishedAt,
+        externalPostId: fbMetaPostId,
+        metaPostId: fbMetaPostId,
+        metaError: fbLiveResult?.metaError || null,
         errorMessage: fbLiveResult?.error || null,
         targetAccountId: fbTargetId,
         targetAccountName: fbTargetName,
       });
 
+      await syncOfferMetaPost({
+        offerId: resolvedOfferId,
+        offerRef: linkedOfferDoc?._id,
+        channel: 'facebook',
+        metaPostId: fbMetaPostId,
+        socialPostId: fbPost._id,
+        status: fbStatus,
+        publishedAt: fbPublishedAt,
+        errorMessage: fbLiveResult?.error || null,
+      });
+
       createdPosts.push({
         channel: 'facebook',
         postId: String(fbPost._id),
+        offerId: resolvedOfferId,
         status: fbPost.status,
         publishMode: fbPost.publishMode,
         scheduledAt: fbPost.scheduledAt,
         mediaUrl: fbPost.mediaUrl,
         message: fbPost.message,
-        externalPostId: fbPost.externalPostId,
-        metaError: fbLiveResult?.error || undefined,
+        metaPostId: fbMetaPostId,
+        externalPostId: fbMetaPostId,
+        metaError: fbLiveResult?.metaError || fbLiveResult?.error || undefined,
       });
     }
 
@@ -597,6 +664,10 @@ export async function POST(req: NextRequest) {
         igLiveResult = await publishToInstagramLive(igTargetId, fbAccessToken, resolved916VideoUrl, igMessage);
       }
 
+      const igMetaPostId = igLiveResult?.success && igLiveResult?.postId ? String(igLiveResult.postId) : null;
+      const igStatus = timing.isInstant ? (igMetaPostId ? 'published' : 'failed') : timing.status;
+      const igPublishedAt = timing.isInstant && igMetaPostId ? new Date() : null;
+
       const igPost = await SocialPost.create({
         storeUserId: validUserObjId,
         channel: 'instagram',
@@ -604,32 +675,55 @@ export async function POST(req: NextRequest) {
         mediaType: resolved916VideoUrl ? 'video' : 'none',
         mediaUrl: resolved916VideoUrl,
         templateId: templateId ? String(templateId) : '',
+        offerId: resolvedOfferId,
+        offerRef: linkedOfferDoc?._id || null,
         publishMode: timing.publishMode,
         scheduledAt: timing.scheduledAt,
         timezone,
-        status: timing.isInstant ? (igLiveResult?.success ? 'published' : 'failed') : timing.status,
-        publishedAt: timing.isInstant && igLiveResult?.success ? new Date() : null,
-        externalPostId: igLiveResult?.postId || (timing.isInstant ? `ig_${Date.now()}` : null),
+        status: igStatus,
+        publishedAt: igPublishedAt,
+        externalPostId: igMetaPostId,
+        metaPostId: igMetaPostId,
+        metaError: igLiveResult?.metaError || null,
         errorMessage: igLiveResult?.error || null,
         targetAccountId: igTargetId,
         targetAccountName: igTargetName,
       });
 
+      await syncOfferMetaPost({
+        offerId: resolvedOfferId,
+        offerRef: linkedOfferDoc?._id,
+        channel: 'instagram',
+        metaPostId: igMetaPostId,
+        socialPostId: igPost._id,
+        status: igStatus,
+        publishedAt: igPublishedAt,
+        errorMessage: igLiveResult?.error || null,
+      });
+
       createdPosts.push({
         channel: 'instagram',
         postId: String(igPost._id),
+        offerId: resolvedOfferId,
         status: igPost.status,
         publishMode: igPost.publishMode,
         scheduledAt: igPost.scheduledAt,
         mediaUrl: igPost.mediaUrl,
         message: igPost.message,
-        externalPostId: igPost.externalPostId,
-        metaError: igLiveResult?.error || undefined,
+        metaPostId: igMetaPostId,
+        externalPostId: igMetaPostId,
+        metaError: igLiveResult?.metaError || igLiveResult?.error || undefined,
       });
     }
 
+    const fbPostOut = createdPosts.find((p) => p.channel === 'facebook');
+    const igPostOut = createdPosts.find((p) => p.channel === 'instagram');
+
     return NextResponse.json({
       success: true,
+      offerId: resolvedOfferId,
+      facebookPostId: fbPostOut?.metaPostId || null,
+      instagramPostId: igPostOut?.metaPostId || null,
       store: {
         storeId: String(validUserObjId),
         storeName: storeUserDoc?.storeName || 'store4',

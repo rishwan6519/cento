@@ -13,15 +13,19 @@ export interface SocialPostDocument extends Document {
   mediaUrl?: string;
   thumbnailUrl?: string;
   templateId?: string;
+  offerId?: string;
+  offerRef?: mongoose.Types.ObjectId;
   publishMode: SocialPublishMode;
   scheduledAt?: Date;
   timezone: string;
   status: SocialPostStatus;
-  externalPostId?: string;
-  errorMessage?: string;
+  externalPostId?: string | null;
+  metaPostId?: string | null;
+  metaError?: any;
+  errorMessage?: string | null;
   targetAccountId?: string;
   targetAccountName?: string;
-  publishedAt?: Date;
+  publishedAt?: Date | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -66,6 +70,18 @@ const SocialPostSchema: Schema = new Schema(
       default: '',
       index: true,
     },
+    offerId: {
+      type: String,
+      trim: true,
+      default: '',
+      index: true,
+    },
+    offerRef: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'Offer',
+      default: null,
+      index: true,
+    },
     publishMode: {
       type: String,
       enum: ['now', 'schedule'],
@@ -87,6 +103,15 @@ const SocialPostSchema: Schema = new Schema(
     },
     externalPostId: {
       type: String,
+      default: null,
+    },
+    metaPostId: {
+      type: String,
+      default: null,
+      index: true,
+    },
+    metaError: {
+      type: mongoose.Schema.Types.Mixed,
       default: null,
     },
     errorMessage: {

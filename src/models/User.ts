@@ -115,6 +115,9 @@ export interface UserDocument extends Document {
     facebookPageName?: string;
     instagramBusinessId?: string;
     instagramUsername?: string;
+    adAccountId?: string;
+    metaAdsAccessToken?: string;
+    metaCurrency?: string;
   };
 }
 
@@ -239,6 +242,9 @@ const UserSchema: Schema = new Schema({
     facebookPageName: { type: String, required: false },
     instagramBusinessId: { type: String, required: false },
     instagramUsername: { type: String, required: false },
+    adAccountId: { type: String, required: false },
+    metaAdsAccessToken: { type: String, required: false },
+    metaCurrency: { type: String, required: false },
   }
 }, { 
   timestamps: true 

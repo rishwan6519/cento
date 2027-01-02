@@ -19,11 +19,14 @@ export interface SocialPost {
   mediaUrl?: string;
   thumbnailUrl?: string;
   templateId?: string;
+  offerId?: string;
   publishMode: "now" | "schedule";
   scheduledAt?: string;
   timezone: string;
   status: PostStatus;
   externalPostId?: string;
+  metaPostId?: string;
+  errorMessage?: string;
   targetAccountId?: string;
   targetAccountName?: string;
   createdAt: string;
@@ -974,20 +977,44 @@ export default function SocialSchedulerView({
                   </p>
                 </div>
               </div>
-              {viewingPost.externalPostId && (
-                <div style={{ marginTop: "10px", background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: "8px", padding: "8px 12px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+              {(viewingPost.externalPostId || viewingPost.metaPostId) && (
+                <div style={{ marginTop: "10px", background: "#F0FDF4", border: "1px solid #BBF7D0", borderRadius: "8px", padding: "8px 12px", display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, flexWrap: "wrap" }}>
                   <span style={{ fontSize: "0.75rem", color: "#166534", fontWeight: 700 }}>
-                    Live Post ID: <code>{viewingPost.externalPostId}</code>
+                    Meta Post ID: <code>{viewingPost.metaPostId || viewingPost.externalPostId}</code>
+                  </span>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button
+                      className="smp-copy-btn"
+                      onClick={() => {
+                        const idToCopy = viewingPost.metaPostId || viewingPost.externalPostId!;
+                        navigator.clipboard.writeText(idToCopy);
+                        showToast(`Copied Meta Post ID: ${idToCopy}`);
+                      }}
+                    >
+                      <FaCopy size={11} /> Copy Post ID
+                    </button>
+                  </div>
+                </div>
+              )}
+              {viewingPost.offerId && (
+                <div style={{ marginTop: "8px", background: "#ECFEFF", border: "1px solid #A5F3FC", borderRadius: "8px", padding: "8px 12px", display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+                  <span style={{ fontSize: "0.75rem", color: "#155E75", fontWeight: 700 }}>
+                    Offer ID: <code>{viewingPost.offerId}</code>
                   </span>
                   <button
                     className="smp-copy-btn"
                     onClick={() => {
-                      navigator.clipboard.writeText(viewingPost.externalPostId!);
-                      showToast(`Copied Post ID: ${viewingPost.externalPostId}`);
+                      navigator.clipboard.writeText(viewingPost.offerId!);
+                      showToast(`Copied Offer ID: ${viewingPost.offerId}`);
                     }}
                   >
-                    <FaCopy size={11} /> Copy Post ID
+                    <FaCopy size={11} /> Copy Offer ID
                   </button>
+                </div>
+              )}
+              {viewingPost.errorMessage && (
+                <div style={{ marginTop: "8px", background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: "8px", padding: "8px 12px", fontSize: "0.75rem", color: "#991B1B" }}>
+                  <strong>Meta Publish Error:</strong> {viewingPost.errorMessage}
                 </div>
               )}
             </div>

@@ -1,5 +1,13 @@
 import mongoose, { Schema, Document } from 'mongoose';
 
+export interface OfferMetaChannelInfo {
+  postId?: string | null;
+  socialPostId?: mongoose.Types.ObjectId;
+  status?: string;
+  publishedAt?: Date | null;
+  errorMessage?: string | null;
+}
+
 export interface OfferDocument extends Document {
   storeUserId: mongoose.Types.ObjectId;
   offerId?: string;
@@ -9,6 +17,12 @@ export interface OfferDocument extends Document {
   startDate: Date;
   endDate: Date;
   isActive: boolean;
+  facebookPostId?: string | null;
+  instagramPostId?: string | null;
+  metaPosts?: {
+    facebook?: OfferMetaChannelInfo;
+    instagram?: OfferMetaChannelInfo;
+  };
   createdAt: Date;
   updatedAt: Date;
 }
@@ -53,6 +67,34 @@ const OfferSchema: Schema = new Schema(
       type: Boolean,
       default: true,
     },
+    facebookPostId: {
+      type: String,
+      default: null,
+      trim: true,
+      index: true,
+    },
+    instagramPostId: {
+      type: String,
+      default: null,
+      trim: true,
+      index: true,
+    },
+    metaPosts: {
+      facebook: {
+        postId: { type: String, default: null },
+        socialPostId: { type: mongoose.Schema.Types.ObjectId, ref: 'SocialPost', default: null },
+        status: { type: String, default: null },
+        publishedAt: { type: Date, default: null },
+        errorMessage: { type: String, default: null },
+      },
+      instagram: {
+        postId: { type: String, default: null },
+        socialPostId: { type: mongoose.Schema.Types.ObjectId, ref: 'SocialPost', default: null },
+        status: { type: String, default: null },
+        publishedAt: { type: Date, default: null },
+        errorMessage: { type: String, default: null },
+      },
+    },
   },
   {
     timestamps: true,
@@ -62,7 +104,9 @@ const OfferSchema: Schema = new Schema(
 // Index for duplicate active offer name check per store user
 OfferSchema.index({ storeUserId: 1, offerName: 1 });
 
-const Offer =
-  mongoose.models.Offer || mongoose.model<OfferDocument>('Offer', OfferSchema);
+if (mongoose.models.Offer) {
+  delete (mongoose.models as any).Offer;
+}
+const Offer = mongoose.model<OfferDocument>('Offer', OfferSchema);
 
 export default Offer;

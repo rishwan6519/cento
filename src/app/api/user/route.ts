@@ -73,6 +73,9 @@ export async function POST(req: NextRequest) {
         facebookPageName: socialCredentials.facebookPageName?.trim() || undefined,
         instagramBusinessId: socialCredentials.instagramBusinessId?.trim() || undefined,
         instagramUsername: socialCredentials.instagramUsername?.trim() || undefined,
+        adAccountId: socialCredentials.adAccountId?.trim() || undefined,
+        metaAdsAccessToken: socialCredentials.metaAdsAccessToken?.trim() || undefined,
+        metaCurrency: socialCredentials.metaCurrency?.trim()?.toUpperCase() || undefined,
       } : undefined,
     });
 
@@ -233,12 +236,16 @@ export async function PUT(req: NextRequest) {
     if (provisionedFiles !== undefined) (user as any).provisionedFiles = provisionedFiles;
     if (approvalStatus !== undefined) (user as any).approvalStatus = approvalStatus;
     if (socialCredentials !== undefined) {
+      const existingSocial = (user as any).socialCredentials || {};
       (user as any).socialCredentials = {
-        facebookPageId: socialCredentials?.facebookPageId?.trim() || undefined,
-        facebookPageAccessToken: socialCredentials?.facebookPageAccessToken?.trim() || undefined,
-        facebookPageName: socialCredentials?.facebookPageName?.trim() || undefined,
-        instagramBusinessId: socialCredentials?.instagramBusinessId?.trim() || undefined,
-        instagramUsername: socialCredentials?.instagramUsername?.trim() || undefined,
+        facebookPageId: socialCredentials?.facebookPageId !== undefined ? (socialCredentials?.facebookPageId?.trim() || undefined) : existingSocial.facebookPageId,
+        facebookPageAccessToken: socialCredentials?.facebookPageAccessToken !== undefined ? (socialCredentials?.facebookPageAccessToken?.trim() || undefined) : existingSocial.facebookPageAccessToken,
+        facebookPageName: socialCredentials?.facebookPageName !== undefined ? (socialCredentials?.facebookPageName?.trim() || undefined) : existingSocial.facebookPageName,
+        instagramBusinessId: socialCredentials?.instagramBusinessId !== undefined ? (socialCredentials?.instagramBusinessId?.trim() || undefined) : existingSocial.instagramBusinessId,
+        instagramUsername: socialCredentials?.instagramUsername !== undefined ? (socialCredentials?.instagramUsername?.trim() || undefined) : existingSocial.instagramUsername,
+        adAccountId: socialCredentials?.adAccountId !== undefined ? (socialCredentials?.adAccountId?.trim() || undefined) : existingSocial.adAccountId,
+        metaAdsAccessToken: socialCredentials?.metaAdsAccessToken !== undefined ? (socialCredentials?.metaAdsAccessToken?.trim() || undefined) : existingSocial.metaAdsAccessToken,
+        metaCurrency: socialCredentials?.metaCurrency !== undefined ? (socialCredentials?.metaCurrency?.trim()?.toUpperCase() || undefined) : existingSocial.metaCurrency,
       };
       user.markModified('socialCredentials');
     }

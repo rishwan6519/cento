@@ -44,6 +44,7 @@ import AuditLogsView from "../components/AuditLogsView";
 import SettingsView from "./SettingsView";
 import TemplateEditorView from "./TemplateEditorView";
 import SocialSchedulerView from "./SocialSchedulerView";
+import OffersAdsPanel from "@/components/SocialBoost/OffersAdsPanel";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 export type ViewKey =
@@ -67,7 +68,8 @@ export type ViewKey =
   | "timelineSchedules"
   | "settings"
   | "templateEditor"
-  | "socialScheduler";
+  | "socialScheduler"
+  | "offersAds";
 
 interface OfflineDevice {
   id: string;
@@ -283,6 +285,15 @@ const Sidebar: React.FC<SidebarProps> = ({
           >
             <span className="store-nav-item__icon" style={{ fontSize: "1.05rem" }}>📅</span>
             <span>Social Media Scheduling</span>
+          </button>
+
+          {/* Offers & Meta Boost Ads */}
+          <button
+            className={`store-nav-item ${isActive("offersAds") ? "store-nav-item--active" : ""}`}
+            onClick={() => onNavigate("offersAds")}
+          >
+            <span className="store-nav-item__icon" style={{ fontSize: "1.05rem" }}>🚀</span>
+            <span>Offers &amp; Boost Ads</span>
           </button>
 
           {!isSubUser && (
@@ -683,7 +694,8 @@ export default function StoreUserPage() {
       view === "veo3TextVideo" ||
       view === "timelineSchedules" ||
       view === "templateEditor" ||
-      view === "socialScheduler"
+      view === "socialScheduler" ||
+      view === "offersAds"
     ) {
       setEditingPlaylist(null);
     }
@@ -797,6 +809,8 @@ export default function StoreUserPage() {
         return <TemplateEditorView onNavigate={handleNavigate} initialTemplateId={socialTemplateId} initialRatio={editorRatio} key={socialTemplateId || "new_template_studio"} />;
       case "socialScheduler":
         return <SocialSchedulerView onNavigate={handleNavigate} initialTemplateId={socialTemplateId} storeUserId={userData?._id} />;
+      case "offersAds":
+        return <OffersAdsPanel mode="store" userId={userData?._id} userRole={userData?.role || "store"} storeName={userData?.storeName || userName} />;
       default:
         return (
           <div className="store-placeholder">

@@ -37,7 +37,8 @@ import {
   Wifi,
   WifiOff,
   MonitorPlay,
-  Film
+  Film,
+  Rocket
 } from "lucide-react";
 import CreateAnnouncementWizard from "../components/CreateAnnouncementWizard";
 import StoreAnnouncementSettings from "@/components/Announcement/StoreAnnouncementSettings";
@@ -47,6 +48,7 @@ import { useRouter } from "next/navigation";
 import AIVideoTemplatesView from "../store_user/AIVideoTemplatesView";
 import MediaLibraryView from "../store_user/MediaLibraryView";
 import SocialSchedulerView from "../store_user/SocialSchedulerView";
+import OffersAdsPanel from "@/components/SocialBoost/OffersAdsPanel";
 import TemplateEditorView from "../store_user/TemplateEditorView";
 import ViewAllCampaigns from "../store_user/ViewAllCampaigns";
 import CreateMediaPlaylist from "../store_user/CreateMediaPlaylist";
@@ -216,7 +218,10 @@ const OnboardStoreView = ({ accountAdminId, customerId, onComplete }: { accountA
     facebookPageId: '',
     facebookPageAccessToken: '',
     instagramUsername: '',
-    instagramBusinessId: ''
+    instagramBusinessId: '',
+    adAccountId: '',
+    metaAdsAccessToken: '',
+    metaCurrency: 'USD'
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -253,6 +258,9 @@ const OnboardStoreView = ({ accountAdminId, customerId, onComplete }: { accountA
             facebookPageAccessToken: formData.facebookPageAccessToken.trim() || undefined,
             instagramUsername: formData.instagramUsername.trim() || undefined,
             instagramBusinessId: formData.instagramBusinessId.trim() || undefined,
+            adAccountId: formData.adAccountId.trim() || undefined,
+            metaAdsAccessToken: formData.metaAdsAccessToken.trim() || undefined,
+            metaCurrency: formData.metaCurrency.trim().toUpperCase() || undefined,
           }
         })
       });
@@ -262,7 +270,8 @@ const OnboardStoreView = ({ accountAdminId, customerId, onComplete }: { accountA
         setFormData({ 
           storeName: '', email: '', location: '', password: '', confirmPassword: '',
           facebookPageName: '', facebookPageId: '', facebookPageAccessToken: '',
-          instagramUsername: '', instagramBusinessId: ''
+          instagramUsername: '', instagramBusinessId: '',
+          adAccountId: '', metaAdsAccessToken: '', metaCurrency: 'USD'
         });
         if (onComplete) onComplete();
       } else {
@@ -342,6 +351,18 @@ const OnboardStoreView = ({ accountAdminId, customerId, onComplete }: { accountA
         <div>
           <label className="block text-sm font-semibold text-gray-700 mb-2">Instagram Username / Handle</label>
           <input type="text" placeholder="e.g. @centostore_downtown" value={formData.instagramUsername} onChange={e => setFormData({...formData, instagramUsername: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+        </div>
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Meta Ad Account ID (for Post Boosting)</label>
+          <input type="text" placeholder="e.g. act_123456789012345" value={formData.adAccountId} onChange={e => setFormData({...formData, adAccountId: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50 font-mono text-xs" />
+        </div>
+        <div>
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Meta Ads Currency</label>
+          <input type="text" placeholder="e.g. USD, AUD, INR" value={formData.metaCurrency} onChange={e => setFormData({...formData, metaCurrency: e.target.value.toUpperCase()})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-sm font-semibold text-gray-700 mb-2">Meta Ads Access Token (Optional — falls back to Page Token)</label>
+          <input type="password" placeholder="e.g. EAAB... (requires ads_management permission)" value={formData.metaAdsAccessToken} onChange={e => setFormData({...formData, metaAdsAccessToken: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50 font-mono text-xs" />
         </div>
       </div>
 
@@ -604,7 +625,7 @@ const StoreDetailView = ({ store, setActiveView, onEdit }: { store: any, setActi
   const [assignments, setAssignments] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [removingId, setRemovingId] = useState<string | null>(null);
-  const [activeStoreTab, setActiveStoreTab] = useState<"devices" | "templates" | "media" | "social" | "announcements">("devices");
+  const [activeStoreTab, setActiveStoreTab] = useState<"devices" | "templates" | "media" | "social" | "offers_ads" | "announcements">("devices");
 
   const fetchDevices = async () => {
     if (!store?._id) return;
@@ -803,6 +824,17 @@ const StoreDetailView = ({ store, setActiveView, onEdit }: { store: any, setActi
           Social Media Schedules &amp; Posts
         </button>
         <button
+          onClick={() => setActiveStoreTab("offers_ads")}
+          className={`flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm transition-all ${
+            activeStoreTab === "offers_ads"
+              ? "bg-[#FF5722] text-white shadow-md shadow-[#FF5722]/20"
+              : "bg-white text-gray-600 hover:bg-gray-50 border border-gray-200"
+          }`}
+        >
+          <Rocket size={17} />
+          Offers &amp; Boost Ads
+        </button>
+        <button
           onClick={() => setActiveStoreTab("announcements")}
           className={`flex items-center gap-2 px-5 py-3 rounded-xl font-bold text-sm transition-all ${
             activeStoreTab === "announcements"
@@ -832,6 +864,14 @@ const StoreDetailView = ({ store, setActiveView, onEdit }: { store: any, setActi
             </button>
           </div>
           <MediaLibraryView storeUserId={store?._id} storeName={storeName} />
+        </div>
+      ) : activeStoreTab === "offers_ads" ? (
+        <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
+          <div className="mb-4 pb-3 border-b border-gray-100">
+            <h2 className="text-xl font-bold text-gray-900">Offers, Meta Post IDs &amp; Boost Ads for {storeName}</h2>
+            <p className="text-xs text-gray-500">View offer IDs, published Facebook/Instagram Meta post IDs, and boost ads directly</p>
+          </div>
+          <OffersAdsPanel mode="admin" userId={store?._id} userRole="store" storeName={storeName} defaultStoreId={store?._id} compact={true} />
         </div>
       ) : activeStoreTab === "social" ? (
         <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
@@ -1612,7 +1652,10 @@ const EditStoreView = ({ store, accountAdminId, customerId, onComplete }: { stor
     facebookPageId: store?.socialCredentials?.facebookPageId || '',
     facebookPageAccessToken: store?.socialCredentials?.facebookPageAccessToken || '',
     instagramUsername: store?.socialCredentials?.instagramUsername || '',
-    instagramBusinessId: store?.socialCredentials?.instagramBusinessId || ''
+    instagramBusinessId: store?.socialCredentials?.instagramBusinessId || '',
+    adAccountId: store?.socialCredentials?.adAccountId || '',
+    metaAdsAccessToken: store?.socialCredentials?.metaAdsAccessToken || '',
+    metaCurrency: store?.socialCredentials?.metaCurrency || 'USD'
   });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -1639,6 +1682,9 @@ const EditStoreView = ({ store, accountAdminId, customerId, onComplete }: { stor
           facebookPageAccessToken: formData.facebookPageAccessToken.trim() || undefined,
           instagramUsername: formData.instagramUsername.trim() || undefined,
           instagramBusinessId: formData.instagramBusinessId.trim() || undefined,
+          adAccountId: formData.adAccountId.trim() || undefined,
+          metaAdsAccessToken: formData.metaAdsAccessToken.trim() || undefined,
+          metaCurrency: formData.metaCurrency.trim().toUpperCase() || undefined,
         }
       };
       if (formData.password) body.password = formData.password;
@@ -1743,6 +1789,18 @@ const EditStoreView = ({ store, accountAdminId, customerId, onComplete }: { stor
           <div>
             <label className="block text-sm font-semibold text-gray-700 mb-2">Instagram Username / Handle</label>
             <input type="text" placeholder="e.g. @centostore_downtown" value={formData.instagramUsername} onChange={e => setFormData({...formData, instagramUsername: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Meta Ad Account ID (for Post Boosting)</label>
+            <input type="text" placeholder="e.g. act_123456789012345" value={formData.adAccountId} onChange={e => setFormData({...formData, adAccountId: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50 font-mono text-xs" />
+          </div>
+          <div>
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Meta Ads Currency</label>
+            <input type="text" placeholder="e.g. USD, AUD, INR" value={formData.metaCurrency} onChange={e => setFormData({...formData, metaCurrency: e.target.value.toUpperCase()})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50" />
+          </div>
+          <div className="md:col-span-2">
+            <label className="block text-sm font-semibold text-gray-700 mb-2">Meta Ads Access Token (Optional — falls back to Page Token)</label>
+            <input type="password" placeholder="e.g. EAAB... (requires ads_management permission)" value={formData.metaAdsAccessToken} onChange={e => setFormData({...formData, metaAdsAccessToken: e.target.value})} className="w-full p-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#00BCD4]/50 font-mono text-xs" />
           </div>
         </div>
 
@@ -2219,6 +2277,7 @@ export default function AccountAdminDashboard() {
         { id: "ai_video_templates", label: "AI Video Templates", icon: Film },
         { id: "media_library", label: "Media Library", icon: FolderOpen },
         { id: "social_scheduler", label: "Social Media Scheduling", icon: Clock },
+        { id: "offers_ads", label: "Offers & Boost Ads", icon: Rocket }
       ]
     },
   
@@ -2364,6 +2423,7 @@ export default function AccountAdminDashboard() {
       case "ai_video_templates": return <AIVideoTemplatesView onNavigate={handleNavigate} storeUserId={userData?._id} />;
       case "media_library": return <MediaLibraryView storeUserId={userData?._id} />;
       case "social_scheduler": return <SocialSchedulerView onNavigate={handleNavigate} storeUserId={userData?._id} />;
+      case "offers_ads": return <OffersAdsPanel mode="admin" userId={userData?._id} userRole={userData?.role || "account_admin"} />;
       case "templateEditor": return <TemplateEditorView onNavigate={handleNavigate} initialTemplateId={editorTemplateId} initialRatio={editorRatio} key={editorTemplateId || "account_admin_editor"} />;
       case "audit_logs": return <AuditLogsView userId={userData?._id} />;
       case "profile": return <ProfileView userData={userData} />;

@@ -3,7 +3,14 @@ import jwt from 'jsonwebtoken';
 import mongoose from 'mongoose';
 import { connectToDatabase } from '@/lib/db';
 import SocialPost from '@/models/SocialPost';
+import Offer from '@/models/Offer';
 import User from '@/models/User';
+import { generateUniqueOfferId } from '@/lib/generateOfferId';
+import {
+  publishToFacebookLive,
+  publishToInstagramLive,
+  syncOfferMetaPost,
+} from '@/lib/meta/metaGraph';
 
 function getAuthenticatedUser(req: NextRequest): { userId: string; role: string } | null {
   const authorization = req.headers.get('authorization');
@@ -196,46 +203,158 @@ export async function POST(req: NextRequest) {
       scheduledAt = new Date();
     }
 
+    // Ensure every post has an Offer ID on our side (use supplied or generate new unique 6-digit offerId)
+    let resolvedOfferId = body.offerId ? String(body.offerId).trim() : '';
+    let linkedOfferDoc: any = null;
+    if (resolvedOfferId) {
+      const offerQuery = mongoose.Types.ObjectId.isValid(resolvedOfferId)
+        ? { $or: [{ _id: resolvedOfferId }, { offerId: resolvedOfferId }] }
+        : { offerId: resolvedOfferId };
+      linkedOfferDoc = await Offer.findOne(offerQuery).lean().catch(() => null);
+      if (linkedOfferDoc?.offerId) {
+        resolvedOfferId = linkedOfferDoc.offerId;
+      }
+    } else {
+      resolvedOfferId = await generateUniqueOfferId();
+    }
+
+    // Create an Offer record if requested or when offerName is supplied and doesn't exist yet
+    if (!linkedOfferDoc && (body.offerName || body.createOffer)) {
+      try {
+        const startD = body.startDate ? new Date(body.startDate) : new Date();
+        const endD = body.endDate ? new Date(body.endDate) : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+        linkedOfferDoc = await Offer.create({
+          storeUserId: new mongoose.Types.ObjectId(resolvedUserId),
+          offerId: resolvedOfferId,
+          offerName: (body.offerName || body.message.trim().slice(0, 60) || `Offer ${resolvedOfferId}`).trim(),
+          offerDescription: (body.offerDescription || body.message.trim()).trim(),
+          tagline: body.tagline ? String(body.tagline).trim() : undefined,
+          startDate: isNaN(startD.getTime()) ? new Date() : startD,
+          endDate: isNaN(endD.getTime()) ? new Date(Date.now() + 7 * 24 * 60 * 60 * 1000) : endD,
+          isActive: true,
+        });
+      } catch (offerErr) {
+        console.warn('[POST /api/social/posts] Offer auto-create warning:', offerErr);
+      }
+    }
+
     const storeSocial = storeUserDoc?.socialCredentials || {};
+    const fbAccessToken = storeSocial.facebookPageAccessToken || process.env.FACEBOOK_PAGE_ACCESS_TOKEN || '';
+    const fbPageId = storeSocial.facebookPageId || process.env.FACEBOOK_PAGE_ID || '';
+    const igBizId = storeSocial.instagramBusinessId || process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || '';
+
     let targetAccId = '';
     let targetAccName = '';
     if (channel === 'facebook') {
-      targetAccId = storeSocial.facebookPageId || process.env.FACEBOOK_PAGE_ID || '';
+      targetAccId = fbPageId;
       targetAccName = storeSocial.facebookPageName || storeUserDoc?.storeName || 'Facebook Page';
     } else if (channel === 'instagram') {
-      targetAccId = storeSocial.instagramBusinessId || process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID || '';
+      targetAccId = igBizId;
       targetAccName = storeSocial.instagramUsername || storeUserDoc?.storeName || 'Instagram Account';
+    }
+
+    let finalMediaUrl = body.mediaUrl || body.videoUrl || '';
+    if (channel === 'instagram' && finalMediaUrl && /_(16x9|1x1|4x5)\.mp4/i.test(finalMediaUrl)) {
+      finalMediaUrl = finalMediaUrl.replace(/_(16x9|1x1|4x5)\.mp4/i, '_9x16.mp4');
+    }
+    const finalMediaType: 'none' | 'image' | 'video' =
+      body.mediaType || (finalMediaUrl ? (/\.(jpg|jpeg|png|webp|gif)(\?|$)/i.test(finalMediaUrl) ? 'image' : 'video') : 'none');
+
+    // Perform live Meta Graph API publish when publishMode === 'now' on Facebook or Instagram
+    let liveResult: any = null;
+    let postStatus: 'published' | 'scheduled' | 'failed' = isNow ? 'published' : 'scheduled';
+    let metaPostId: string | null = null;
+    let publishedAt: Date | null = isNow ? new Date() : null;
+
+    if (isNow && channel === 'facebook') {
+      liveResult = await publishToFacebookLive(
+        fbPageId,
+        fbAccessToken,
+        finalMediaUrl,
+        body.message.trim(),
+        finalMediaType
+      );
+      if (liveResult.success && liveResult.postId) {
+        metaPostId = liveResult.postId;
+        postStatus = 'published';
+        publishedAt = new Date();
+      } else {
+        postStatus = 'failed';
+        publishedAt = null;
+      }
+    } else if (isNow && channel === 'instagram') {
+      liveResult = await publishToInstagramLive(
+        igBizId,
+        fbAccessToken,
+        finalMediaUrl,
+        body.message.trim(),
+        finalMediaType,
+        fbPageId
+      );
+      if (liveResult.success && liveResult.postId) {
+        metaPostId = liveResult.postId;
+        postStatus = 'published';
+        publishedAt = new Date();
+      } else {
+        postStatus = 'failed';
+        publishedAt = null;
+      }
     }
 
     const newPost = await SocialPost.create({
       storeUserId: new mongoose.Types.ObjectId(resolvedUserId),
       channel,
       message: body.message.trim(),
-      mediaType: body.mediaType || (body.mediaUrl ? 'video' : 'none'),
-      mediaUrl: (() => {
-        let u = body.mediaUrl || body.videoUrl || '';
-        if (channel === 'instagram' && u && /_(16x9|1x1|4x5)\.mp4/i.test(u)) {
-          return u.replace(/_(16x9|1x1|4x5)\.mp4/i, '_9x16.mp4');
-        }
-        return u;
-      })(),
+      mediaType: finalMediaType,
+      mediaUrl: finalMediaUrl,
       thumbnailUrl: body.thumbnailUrl || body.imageUrl || '',
       templateId: body.templateId || '',
+      offerId: resolvedOfferId,
+      offerRef: linkedOfferDoc?._id || null,
       publishMode,
       scheduledAt,
       timezone: body.timezone || 'Asia/Kolkata',
-      status: isNow ? 'published' : 'scheduled',
-      publishedAt: isNow ? new Date() : null,
-      externalPostId: isNow ? `${channel === 'instagram' ? 'ig' : 'fb'}_${Date.now()}` : null,
+      status: postStatus,
+      publishedAt,
+      externalPostId: metaPostId,
+      metaPostId,
+      metaError: liveResult?.metaError || null,
+      errorMessage: liveResult?.error || null,
       targetAccountId: targetAccId,
       targetAccountName: targetAccName,
     });
 
-    return NextResponse.json({
-      success: true,
-      message: isNow ? 'Post published successfully!' : 'Post scheduled successfully!',
-      data: newPost,
-    });
+    if (channel === 'facebook' || channel === 'instagram') {
+      await syncOfferMetaPost({
+        offerId: resolvedOfferId,
+        offerRef: linkedOfferDoc?._id,
+        channel,
+        metaPostId,
+        socialPostId: newPost._id,
+        status: postStatus,
+        publishedAt,
+        errorMessage: liveResult?.error || null,
+      });
+    }
+
+    const failedLive = isNow && (channel === 'facebook' || channel === 'instagram') && postStatus === 'failed';
+
+    return NextResponse.json(
+      {
+        success: !failedLive,
+        message: failedLive
+          ? `Failed to publish to ${channel}: ${liveResult?.error || 'Meta API error'}`
+          : isNow
+          ? 'Post published successfully!'
+          : 'Post scheduled successfully!',
+        offerId: resolvedOfferId,
+        metaPostId,
+        metaError: liveResult?.metaError || undefined,
+        error: failedLive ? liveResult?.error : undefined,
+        data: newPost,
+      },
+      { status: failedLive ? 502 : 200 }
+    );
   } catch (error: any) {
     console.error('Error creating social post:', error);
     return NextResponse.json(

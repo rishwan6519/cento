@@ -24,7 +24,8 @@ import SliderManager from "@/components/showSlider/showSlider";
 import CreateImage from "@/components/UploadImage/UploadImage";
 import ShowMedia from "@/components/ShowMedia/showMedia";
 import AssignDevice from "@/components/AssignDevice/AssignDevice";
-import { ImageIcon, Film, Upload } from "lucide-react";
+import OffersAdsPanel from "@/components/SocialBoost/OffersAdsPanel";
+import { ImageIcon, Film, Upload, Rocket } from "lucide-react";
 
 interface DeviceType {
   id: string;
@@ -56,12 +57,14 @@ export default function RobotAdminDashboard() {
   const [usersCount, setUsersCount] = useState<number>(0);
   const [editingDeviceType, setEditingDeviceType] = useState<any>(null);
   const [editingSlider, setEditingSlider] = useState<any>(null);
+  const [adminUserId, setAdminUserId] = useState<string>("");
   const router = useRouter();
 
   useEffect(() => {
     // Authentication Check
     const token = localStorage.getItem("token");
     const userId = localStorage.getItem("userId");
+    if (userId) setAdminUserId(userId);
     
     if (!token || !userId) {
       toast.error("Unauthorized access. Please login first.");
@@ -224,6 +227,17 @@ export default function RobotAdminDashboard() {
           label: "View Sliders",
           icon: <ImageIcon size={20} className="text-blue-500" />,
           description: "Manage existing slider groups",
+        },
+      ],
+    },
+    {
+      category: "Offers & Meta Ads",
+      items: [
+        {
+          id: "offersAds",
+          label: "Offers & Boost Ads",
+          icon: <Rocket size={20} className="text-orange-500" />,
+          description: "All stores' offers, Meta post IDs, and post boosting",
         },
       ],
     },
@@ -495,6 +509,12 @@ export default function RobotAdminDashboard() {
                   )}
 
                   {activeSection === "users" && <UserManagement />}
+
+                  {activeSection === "offersAds" && (
+                    <div className="p-6 md:p-8">
+                      <OffersAdsPanel mode="admin" userId={adminUserId} userRole="admin" />
+                    </div>
+                  )}
 
                   {activeSection === "createSlider" && (
                     <CreateSlider
